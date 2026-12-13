@@ -79,6 +79,10 @@ objective-loop-log.md
 docs/.pdca-status.json
 docs/.pdca-snapshots/
 
+# 하네스 로컬 상태 파일 (체크포인트 메타데이터 / execution-loop 진행 상태)
+.harness-checkpoint
+.execution-loop-state
+
 # OMC PRD 파일 (로컬 작업 전용 — 커밋 불필요)
 .omc/
 
