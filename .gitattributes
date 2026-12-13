@@ -1,2 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# 셸 스크립트는 항상 LF — Windows(core.autocrlf=true)에서 $'\r' 오류 방지
+*.sh text eol=lf
+.husky/* text eol=lf
