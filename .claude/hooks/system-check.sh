@@ -12,6 +12,7 @@
 #   0 — 모두 통과 또는 경고만 있음 (진행 가능)
 #   1 — FAIL 항목 있음 (진행 불가 권장)
 
+# shellcheck disable=SC2015  # check_pass는 항상 0을 반환하므로 'A && pass || fail' 패턴이 안전함
 BRIEF=false
 VERBOSE=false
 for _a in "$@"; do
@@ -92,9 +93,14 @@ else
 fi
 
 # ── git hooks ─────────────────────────────────────────────────────
-[ -f ".husky/pre-commit" ] \
-  && check_pass ".husky/pre-commit" \
-  || check_warn "pre-commit hook" "npx husky init 필요 (커밋 자동 검증 비활성화 상태)"
+# 파일이 있어도 git이 .husky를 훅 경로로 쓰지 않으면 실행되지 않음
+if [ ! -f ".husky/pre-commit" ]; then
+  check_warn "pre-commit hook" "npx husky init 필요 (커밋 자동 검증 비활성화 상태)"
+elif git config core.hooksPath 2>/dev/null | grep -q "\.husky"; then
+  check_pass ".husky/pre-commit"
+else
+  check_warn "husky 미설치 — pre-commit 비활성" "npm install --save-dev husky && npx husky 실행 (docs/harness-guide.ko.md 참조)"
+fi
 
 # ── 하네스 진화 문서 ────────────────────────────────────────────────
 [ -f "HARNESS_CHANGELOG.md" ] \

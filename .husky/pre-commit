@@ -4,7 +4,8 @@
 #
 # 검증 차원: 기술(1-3) + 교육 도메인(4-6)
 # 상세 루브릭: docs/verification-rubric.md
-# Husky 초기화: npm install --save-dev husky && npx husky init
+# Husky 설치: npm install --save-dev husky && npx husky init
+#   ⚠️ husky init은 이 파일을 'npm test' 한 줄로 덮어씁니다 → 직후 복원: git checkout -- .husky/pre-commit
 #
 # 마지막 수정: 2026-03-29
 
@@ -21,8 +22,7 @@ echo ""
 if [ -f "package.json" ] && grep -q '"lint"' package.json; then
   echo ""
   echo "📋 [1/3] ESLint 검사 중..."
-  npm run lint
-  if [ $? -ne 0 ]; then
+  if ! npm run lint; then
     echo ""
     echo "❌ ESLint 오류가 발견됐습니다."
     echo "   'npm run lint' 명령어로 오류를 확인하고 수정 후 다시 커밋하세요."
@@ -40,8 +40,7 @@ fi
 if [ -f "tsconfig.json" ]; then
   echo ""
   echo "🔷 [2/3] TypeScript 타입 검사 중..."
-  npx tsc --noEmit
-  if [ $? -ne 0 ]; then
+  if ! npx tsc --noEmit; then
     echo ""
     echo "❌ TypeScript 타입 오류가 발견됐습니다."
     echo "   'npx tsc --noEmit' 명령어로 오류를 확인하고 수정 후 다시 커밋하세요."
@@ -60,8 +59,9 @@ if [ -f "package.json" ] && grep -q '"test"' package.json; then
   echo ""
   echo "🧪 [3/3] 테스트 실행 중..."
   # --passWithNoTests: 테스트 파일이 없어도 통과 (빈 프로젝트 허용)
-  npm test -- --passWithNoTests 2>/dev/null || npm test -- --passWithNoTests
-  if [ $? -ne 0 ]; then
+  # 한 번만 실행하고, 실패 시에만 출력 표시
+  if ! TEST_OUTPUT=$(npm test -- --passWithNoTests 2>&1); then
+    echo "$TEST_OUTPUT"
     echo ""
     echo "❌ 테스트가 실패했습니다."
     echo "   실패한 테스트를 수정하거나 'git commit --no-verify'로 우회할 수 있습니다."
@@ -84,8 +84,8 @@ if [ -d "src" ]; then
   echo ""
   echo "🎓 [4/6] 평가 무결성: 정답 노출 검사..."
 
-  INTEGRITY_VIOLATION=$(find src -name "*.ts" -o -name "*.tsx" -o -name "*.js" 2>/dev/null \
-    | xargs grep -ln "isCorrect.*:.*true\|\"isCorrect\".*true\|correctAnswerId" 2>/dev/null \
+  INTEGRITY_VIOLATION=$(find src -type f \( -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.jsx" \) \
+    -exec grep -l "isCorrect.*:.*true\|\"isCorrect\".*true\|correctAnswerId" {} + 2>/dev/null \
     | grep -v "\.test\.\|__tests__\|\.spec\." | head -5)
 
   if [ -n "$INTEGRITY_VIOLATION" ]; then
@@ -114,8 +114,8 @@ if [ -d "src" ]; then
   echo ""
   echo "🔐 [5/6] 보안: 하드코딩 비밀 정보 검사..."
 
-  SECRET_VIOLATION=$(find src -name "*.ts" -o -name "*.tsx" -o -name "*.js" 2>/dev/null \
-    | xargs grep -lnE "(apiKey|api_key|password|secret|token)\s*=\s*['\"][^'\"\$\{]{8,}" 2>/dev/null \
+  SECRET_VIOLATION=$(find src -type f \( -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.jsx" \) \
+    -exec grep -lE "(apiKey|api_key|password|secret|token)[[:space:]]*=[[:space:]]*['\"][^'\"\$\{]{8,}" {} + 2>/dev/null \
     | grep -v "\.test\.\|__tests__\|example\|sample\|placeholder\|mock" | head -5)
 
   if [ -n "$SECRET_VIOLATION" ]; then
@@ -144,8 +144,8 @@ if [ -d "src" ]; then
   echo ""
   echo "💬 [6/6] 심리 안전: 피드백 메시지 검사..."
 
-  NEGATIVE_MSG=$(find src -name "*.ts" -o -name "*.tsx" 2>/dev/null \
-    | xargs grep -ln "틀렸습니다\|오답입니다\|실패했습니다\|틀린 것 같\|맞지 않았\|정답이 아니\|오류입니다\|Wrong answer\|Incorrect answer\|You failed\|That.s wrong\|Sorry.*wrong\|Unfortunately.*wrong" 2>/dev/null \
+  NEGATIVE_MSG=$(find src -type f \( -name "*.ts" -o -name "*.tsx" \) \
+    -exec grep -l "틀렸습니다\|오답입니다\|실패했습니다\|틀린 것 같\|맞지 않았\|정답이 아니\|오류입니다\|Wrong answer\|Incorrect answer\|You failed\|That.s wrong\|Sorry.*wrong\|Unfortunately.*wrong" {} + 2>/dev/null \
     | grep -v "\.test\.\|__tests__\|\.spec\." | head -5)
 
   if [ -n "$NEGATIVE_MSG" ]; then
@@ -170,7 +170,7 @@ else
 fi
 
 # ────────────────────────────────────────
-# [NEW] 7. verify.sh --full (패키지 프로젝트 있을 때)
+# [NEW] 7. verify.sh quick mode (패키지 프로젝트 있을 때)
 # ────────────────────────────────────────
 if [ -f "package.json" ] && [ -f "tsconfig.json" ]; then
   echo ""
@@ -182,12 +182,13 @@ if [ -f "package.json" ] && [ -f "tsconfig.json" ]; then
     echo ""
     echo "❌ Harness VERDICT=REJECTED — 커밋 차단"
     echo "   /execution-loop 실패 항목을 수정해줘 로 재시도하세요"
+    echo "   어떤 항목이 실패했는지 보려면: bash .claude/skills/verify/verify.sh"
     echo ""
     exit 1
   fi
   [ "$VERDICT" = "CONDITIONAL" ] && echo "  ⚠️  CONDITIONAL — 기술 부채 등록 후 진행 (커밋 허용)"
 else
-  echo "⏭️  [7/9] verify --full 건너뜀 (package.json 또는 tsconfig.json 없음)"
+  echo "⏭️  [7/9] verify (quick mode) 건너뜀 (package.json 또는 tsconfig.json 없음)"
 fi
 
 # ────────────────────────────────────────
@@ -195,8 +196,8 @@ fi
 #    과도하게 큰 파일은 가독성·유지보수성 저하
 # ────────────────────────────────────────
 if [ -d "src" ]; then
-  LARGE_FILES=$(find src -name "*.ts" -o -name "*.tsx" 2>/dev/null \
-    | xargs wc -l 2>/dev/null | awk '$1 > 800 {print $2}' | grep -v "total" | head -3)
+  LARGE_FILES=$(find src -type f \( -name "*.ts" -o -name "*.tsx" \) -exec wc -l {} + 2>/dev/null \
+    | awk '$1 > 800 { sub(/^ *[0-9]+ /, ""); print }' | grep -v "^total$" | head -3)
   if [ -n "$LARGE_FILES" ]; then
     echo ""
     echo "⚠️  [MEDIUM] 800줄 초과 파일 발견 (분리를 권장합니다):"
@@ -214,7 +215,10 @@ fi
 if git diff --cached --name-only 2>/dev/null | grep -q "CLAUDE\.md$"; then
   echo ""
   echo "📝 CLAUDE.md 변경 감지 → HARNESS_CHANGELOG 업데이트..."
-  bash .claude/hooks/harness-evolve.sh 2>/dev/null
+  # 실패해도 커밋은 막지 않음 — 경고만 표시 (sh -e 에서도 중단되지 않도록 if 로 감쌈)
+  if ! bash .claude/hooks/harness-evolve.sh 2>/dev/null; then
+    echo "⚠️  HARNESS_CHANGELOG 자동 기록 실패 — 커밋은 계속합니다 (수동 확인: bash .claude/hooks/harness-evolve.sh)"
+  fi
   git add HARNESS_CHANGELOG.md 2>/dev/null || true
 fi
 
