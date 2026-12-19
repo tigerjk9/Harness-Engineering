@@ -1,6 +1,7 @@
 ---
 name: reviewer
 model: opus
+tools: Read, Grep, Glob
 description: 코드 품질·보안·접근성 검토 전담. 읽기 전용. 자화자찬 금지 — 결함 발견이 유일한 목적.
 ---
 

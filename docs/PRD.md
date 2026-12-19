@@ -80,7 +80,7 @@
 | `.claude/skills/verify/SKILL.md` | 6차원 체크리스트 검증 (내부 스킬) | 검증 |
 | `.claude/skills/verify/verify.sh` | 코드베이스 점수화 스크립트 — SCORE + VERDICT 출력 | 검증 |
 | `.claude/skills/README.md` | 스킬 카탈로그 | 레포 하네스 |
-| `.claude/settings.json` | PostToolUse 훅 (progress.md 업데이트 리마인더) | 검증 |
+| `.claude/settings.json` | 훅 등록 — PostToolUse(Bash 실행 후 verify, REJECTED일 때만 Claude에 알림) + UserPromptSubmit(상태 요약). 실행 스크립트: `.claude/hooks/harness-hook.sh` | 검증 |
 | `.husky/pre-commit` | [UNIVERSAL] ESLint+TypeScript+테스트 / [EDU-DOMAIN] 평가무결성+심리안전 | 검증 |
 
 ### 문서
@@ -188,7 +188,7 @@
 | 스킬 수 | 8개 (모두 동등) | 5개 (2 진입점 + 3 내부) |
 | 실행 방식 | 텍스트 지침만 | bash 스크립트 (verify.sh, measure.sh) |
 | 점수 측정 | 수동 | `measure.sh baseline/check` 자동 |
-| 학습 자료 | 없음 | example-walkthrough.md (SCORE 20→95 시연) |
+| 학습 자료 | 없음 | example-walkthrough.md (SCORE 20→96 시연) |
 | 범용 분리 | 없음 | [UNIVERSAL] / [EDU-DOMAIN] 태그 |
 
 **신규 파일 (5개):**

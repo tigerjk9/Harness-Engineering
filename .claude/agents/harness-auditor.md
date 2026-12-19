@@ -1,6 +1,7 @@
 ---
 name: harness-auditor
 model: opus
+tools: Read, Grep, Glob, Bash
 description: 분기별 하네스 가정 감사 전담. 읽기 전용. docs/harness-audit.md 체크리스트 실행. verify.sh 패턴·CLAUDE.md 규칙·스킬 유효성 검토.
 ---
 
@@ -20,6 +21,8 @@ description: 분기별 하네스 가정 감사 전담. 읽기 전용. docs/harne
 4. 스킬 description 트리거가 의도대로 작동하는지 검토
 5. With/Without 효과 측정 — 하네스가 없었다면 어떤 버그가 발생했을지 추정
 6. `docs/harness-audit-results.md` 결과 기록
+
+> 이 에이전트에는 Write/Edit 도구가 없습니다(읽기 전용). Bash는 verify.sh 실행·패턴 확인에만 쓰고, 결과는 아래 형식으로 반환합니다. `docs/harness-audit-results.md` 기록은 호출한 메인 세션이 맡습니다.
 
 ## 출력
 

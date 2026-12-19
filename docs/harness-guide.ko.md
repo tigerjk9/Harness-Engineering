@@ -98,12 +98,12 @@ AI와 사람 모두를 위한 "현재 위치 표시판"입니다.
 
 내부적으로 Planner → Coder → Evaluator → Reviewer → verify.sh → HARNESS UPDATE 단계를 자동 오케스트레이션합니다.
 
-### /harness 스킬 (범용 워크플로우)
+### 교육 앱이 아닌 프로젝트 (범용 워크플로우)
 
-교육 앱이 아닌 일반 프로젝트의 기능 구현:
+별도 스킬 없이 `/edu-harness`를 그대로 씁니다. 먼저 `/quickstart`(또는 `/edu-harness-init`)의 Q2 "교육 앱인가요?"에 N으로 답하면 `CLAUDE.md`의 교육 도메인 섹션이 빠지고, 이후 기능 구현은 같은 진입점으로 요청합니다:
 
 ```
-/harness 사용자 로그인 기능을 만들어줘.
+/edu-harness 사용자 로그인 기능을 만들어줘.
 ```
 
 ### /verify 스킬 (단독 검증)
@@ -133,16 +133,29 @@ APPROVED가 될 때까지 반복해줘.
 
 ### 기본 설정 활성화
 
+`package.json`이 있는 프로젝트 루트에서 실행합니다.
+
 ```bash
 # 1. Husky 설치
 npm install --save-dev husky
 
-# 2. Husky 초기화
+# 2. EduHarness 버전 pre-commit 백업 (husky init이 이 파일을 'npm test' 한 줄로 덮어쓰므로 반드시 init 전에)
+cp .husky/pre-commit .husky/pre-commit.bak
+
+# 3. Husky 초기화 (git 훅 경로를 .husky로 연결하고 package.json에 "prepare": "husky" 추가)
 npx husky init
 
-# 3. pre-commit 훅 파일을 EduHarness 버전으로 교체
-cp .husky/pre-commit .husky/pre-commit.bak
-# 이 리포지토리의 .husky/pre-commit 내용을 복사
+# 4. 백업해 둔 EduHarness 버전으로 되돌리기
+mv .husky/pre-commit.bak .husky/pre-commit
+# 이미 커밋된 상태라면 git checkout -- .husky/pre-commit 으로도 복원됩니다
+```
+
+init을 쓰지 않고 연결만 해도 됩니다 (pre-commit 파일을 덮어쓰지 않음):
+
+```bash
+npm install --save-dev husky
+npm pkg set scripts.prepare=husky
+npx husky
 ```
 
 ### 커스터마이징
@@ -280,7 +293,7 @@ AGENTS.md에 추가:
 
  목표: 초등학생도 쉽게 쓸 수 있는 단순한 UI
  기준:
-   - WCAG 2.1 AA 접근성 준수 (.claude/skills/accessibility/ 참조)
+   - WCAG 2.1 AA 접근성 준수 (docs/wcag-checklist.md 참조)
    - 만 14세 미만 생년월일 수집 (CLAUDE.md 규칙 5 참조)
    - 에러 메시지는 성장 중심 표현 (docs/education-principles.md 참조)
  완료 후: progress.md 업데이트"

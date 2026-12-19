@@ -94,6 +94,8 @@ git commit -m "harness: 초기 헌법 및 아키텍처 설정"
 레포지토리 하네스 (건드리지 마세요)
 ├── .claude/skills/       # 교육 도메인 공통 스킬
 ├── .claude/settings.json # 자동화 훅
+├── .claude/hooks/        # 훅·진단·체크포인트 스크립트
+├── .claude/agents/       # 역할별 서브에이전트
 └── .husky/pre-commit     # 자동 검증
 
 애플리케이션 하네스 (여기를 채우세요)
