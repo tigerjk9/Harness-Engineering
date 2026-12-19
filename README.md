@@ -54,7 +54,7 @@ GitHub **"Use this template"** 버튼 → 새 리포지토리 생성
 
 ### 4단계 (선택): 커밋 전 자동 검증 켜기
 
-`.husky/pre-commit`은 husky를 연결해야 실제로 돌아갑니다. `package.json`이 생긴 뒤(보통 `/quickstart` 직후) 프로젝트 루트에서:
+`.husky/pre-commit`은 husky를 연결해야 실제로 돌아갑니다. `/quickstart`가 안내하는 `npx create-next-app` 등으로 `package.json`을 만든 뒤 프로젝트 루트에서:
 
 ```bash
 npm install --save-dev husky

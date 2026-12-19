@@ -54,7 +54,7 @@ Automatically handles environment check → CLAUDE.md initialization → first v
 
 ### Step 4 (optional): Turn on pre-commit checks
 
-`.husky/pre-commit` only runs once husky is wired up. After `package.json` exists (usually right after `/quickstart`), run in the project root:
+`.husky/pre-commit` only runs once husky is wired up. After you create `package.json` (for example with `npx create-next-app`, which `/quickstart` suggests), run in the project root:
 
 ```bash
 npm install --save-dev husky

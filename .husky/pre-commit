@@ -192,8 +192,9 @@ if [ -f "package.json" ] && [ -f "tsconfig.json" ]; then
     # GNU xargs 환경에서 <img> 가 하나도 없는 TSX 프로젝트는 verify.sh 의 alt 검사가 실패로 잡힐 수 있다
     if xargs --version 2>/dev/null | grep -q "GNU" && [ -d "src" ]; then
       TSX_COUNT=$(find src -type f -name "*.tsx" 2>/dev/null | grep -vc "\.test\.\|__tests__\|\.spec\." || true)
-      IMG_COUNT=$(find src -type f -name "*.tsx" 2>/dev/null | grep -v "\.test\.\|__tests__\|\.spec\." \
-        | while IFS= read -r f; do grep -l "<img" "$f" 2>/dev/null; done | wc -l | tr -d ' ')
+      # sh -e 아래에서도 끊기지 않도록 루프 없이 find -exec 로 모으고, 0건일 때의 grep 실패는 || true 로 흡수
+      IMG_COUNT=$(find src -type f -name "*.tsx" -exec grep -l "<img" {} + 2>/dev/null \
+        | grep -vc "\.test\.\|__tests__\|\.spec\." || true)
       if [ "${TSX_COUNT:-0}" -gt 0 ] && [ "${IMG_COUNT:-0}" -eq 0 ]; then
         echo ""
         echo "   ⚠️  참고: src/ 의 TSX 파일 ${TSX_COUNT}개 중 <img> 를 쓰는 파일이 없습니다."
