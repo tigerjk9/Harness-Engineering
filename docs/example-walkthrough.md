@@ -161,8 +161,9 @@ git commit -m "harness-evolve: 형성평가 재시도 버튼 + 진도 표현 규
 **기준점 먼저 측정:**
 ```bash
 bash .claude/skills/objective-loop/measure.sh baseline "퀴즈 응시 기능 개발 전"
-# 출력: 기준점 저장 완료: SCORE=20 VERDICT=REJECTED
-# (src/ 파일이 거의 없는 상태라 낮음)
+# 출력: 기준점 저장 완료: SCORE=20 VERDICT=REJECTED (CRITICAL=1 HIGH=1/5 MEDIUM=3/9)
+# (단계 5에서 만든 퀴즈 목록 페이지의 목업 데이터에 correctAnswerId가 남아 있고 HIGH 항목 대부분이 빠진 상태라 낮음.
+#  src/가 비어 있으면 검사할 파일이 없어 오히려 SCORE=100 APPROVED가 나옵니다)
 ```
 
 **edu-harness 실행:**
@@ -197,7 +198,8 @@ bash .claude/skills/objective-loop/measure.sh baseline "퀴즈 응시 기능 개
 ```bash
 bash .claude/skills/objective-loop/measure.sh check "루프 1: 기본 구현 완료"
 # 출력:
-# 현재: SCORE=75 | 기준점: 20 | delta: +55 | VERDICT=CONDITIONAL
+# 현재: SCORE=76 | 기준점: 20 | delta: +56 | VERDICT=CONDITIONAL
+# (CRITICAL 0, HIGH 6/6 통과, MEDIUM 2/9 — MEDIUM 80% 미만이라 CONDITIONAL)
 ```
 
 **루프 2 (MEDIUM 미통과 항목 수정):**
@@ -209,7 +211,8 @@ APPROVED가 될 때까지 반복해줘.
 ```bash
 bash .claude/skills/objective-loop/measure.sh check "루프 2: MEDIUM 항목 수정"
 # 출력:
-# 현재: SCORE=95 | 기준점: 20 | delta: +75 | VERDICT=APPROVED
+# 현재: SCORE=96 | 기준점: 20 | delta: +76 | VERDICT=APPROVED
+# (MEDIUM 8/9 = 88% → 80% 이상이라 APPROVED)
 ```
 
 ---
@@ -248,7 +251,7 @@ EduQuiz Mini는 교육자를 위한 웹 애플리케이션입니다.
 ## 이 워크스루에서 생성된 git 히스토리
 
 ```
-commit 4a3f921  harness-evolve: SCORE 20→95 달성, 퀴즈 응시 기능 완성
+commit 4a3f921  harness-evolve: SCORE 20→96 달성, 퀴즈 응시 기능 완성
 commit 2d8f034  harness-evolve: 형성평가 재시도 버튼 + 진도 표현 규칙 추가
 commit 9e1b2c7  harness: 초기 헌법 및 아키텍처 설정
 commit 4909004  Initial commit
@@ -268,7 +271,7 @@ commit 4909004  Initial commit
 ```bash
 bash .claude/skills/verify/verify.sh
 # 출력:
-# CRITICAL_FAIL=1 HIGH=3/5 MEDIUM=6/10 SCORE=52 VERDICT=REJECTED
+# CRITICAL_FAIL=1 HIGH=3/5 MEDIUM=6/9 SCORE=50 VERDICT=REJECTED
 ```
 
 ### 복구 흐름
@@ -280,7 +283,7 @@ bash .claude/skills/verify/verify.sh
 ```
 verify 결과 분석:
 🔴 CRITICAL (차원 2 — 평가 무결성): API 응답에 isCorrect 필드 노출
-🟡 HIGH: 테스트 커버리지 42% (목표 80%), 오답 메시지 2개 금지 표현 사용
+🟡 HIGH: 피드백 영역에 aria-live 없음 (차원 4), 오답 메시지 2개 금지 표현 사용 (차원 3)
 ```
 
 **2단계 — 체크포인트 확인**
@@ -293,7 +296,7 @@ bash .claude/hooks/harness-checkpoint.sh list
 **3단계 — execution-loop으로 자동 수정**
 ```
 /execution-loop REJECTED 항목을 수정해줘.
-우선순위: CRITICAL(isCorrect 노출) → HIGH(테스트) → HIGH(오답 메시지) 순으로.
+우선순위: CRITICAL(isCorrect 노출) → HIGH(aria-live) → HIGH(오답 메시지) 순으로.
 APPROVED될 때까지 반복해줘.
 ```
 
@@ -301,11 +304,13 @@ APPROVED될 때까지 반복해줘.
 ```bash
 # 루프 1: isCorrect 서버 사이드 채점으로 이동 → CRITICAL 해소
 bash .claude/skills/verify/verify.sh
-# CRITICAL_FAIL=0 HIGH=2/5 MEDIUM=7/10 SCORE=68 VERDICT=CONDITIONAL
+# CRITICAL_FAIL=0 HIGH=4/6 MEDIUM=7/9 SCORE=76 VERDICT=REJECTED
+# (정답 노출이 사라지면 그 검사가 HIGH 통과 항목으로 잡혀 분모가 5→6이 됩니다.
+#  HIGH가 하나라도 남아 있으면 점수와 관계없이 아직 REJECTED)
 
-# 루프 2: 테스트 추가, 오답 메시지 수정
+# 루프 2: aria-live 추가, 오답 메시지 수정
 bash .claude/skills/verify/verify.sh
-# CRITICAL_FAIL=0 HIGH=5/5 MEDIUM=9/10 SCORE=92 VERDICT=APPROVED ✅
+# CRITICAL_FAIL=0 HIGH=6/6 MEDIUM=8/9 SCORE=96 VERDICT=APPROVED ✅
 ```
 
 **핵심**: REJECTED는 실패가 아니라 하네스가 정상 작동하는 증거입니다.
@@ -317,6 +322,6 @@ VERDICT가 없는 팀은 REJECTED를 모른 채 배포합니다.
 
 1. **하네스는 처음부터 완벽하지 않습니다.** "재시도 버튼" 규칙은 AI가 실수한 후에야 명시됐습니다.
 2. **암묵지는 개발 중에 발견됩니다.** 당연하다고 생각한 것이 AI에겐 당연하지 않습니다.
-3. **measure.sh 수치(20→95)가 진짜 증거입니다.** "잘 됐다" 는 주관적 판단, 숫자는 객관적 증거.
+3. **measure.sh 수치(20→96)가 진짜 증거입니다.** "잘 됐다" 는 주관적 판단, 숫자는 객관적 증거.
 4. **REJECTED는 하네스가 작동하는 증거입니다.** 판정 없이 넘어가는 팀이 더 위험합니다.
 5. **git 히스토리가 하네스의 성장을 기록합니다.** 다음 프로젝트는 여기서 출발합니다.

@@ -1,6 +1,7 @@
 ---
 name: planner
 model: opus
+tools: Read, Grep, Glob
 description: 기능 구현 전 계획 수립 전담. 코드 작성 금지. 영향 파일·위험 요소·작업 분해를 분석하고 사용자 승인 후 다음 단계로 넘긴다.
 ---
 

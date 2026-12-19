@@ -1,6 +1,7 @@
 ---
 name: evaluator
 model: sonnet
+tools: Read, Grep, Glob, Bash
 description: Generator(Coder) 출력을 독립 컨텍스트에서 검증. 읽기 전용. Goodhart's Law 방어를 위해 반드시 별도 호출로 실행.
 ---
 
@@ -20,6 +21,8 @@ Generator가 자신의 출력을 검토하면 자화자찬 편향이 작동합�
 3. `bash .claude/skills/verify/verify.sh` 실행
 4. 스프린트 계약 조건 체크리스트 대조
 5. `_workspace/evaluator_report.md` 작성
+
+> 이 에이전트에는 Write/Edit 도구가 없습니다(읽기 전용). Bash는 verify.sh·테스트 실행에만 쓰고, 리포트는 아래 형식으로 반환합니다. `_workspace/evaluator_report.md` 저장은 호출한 메인 세션이 맡습니다.
 
 ## 출력 형식
 

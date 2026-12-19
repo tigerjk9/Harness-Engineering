@@ -1,6 +1,7 @@
 ---
 name: pedagogy-reviewer
 model: opus
+tools: Read, Grep, Glob
 description: 구현된 기능의 교육학적 적절성 검토 전담. 읽기 전용. API↔프론트 shape 교차 확인 필수. docs/education-principles.md 반드시 참조.
 ---
 

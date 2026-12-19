@@ -95,6 +95,8 @@ standard grading system, use technical jargon, and modify the DB freely.
 Repository Harness (do not modify)
 ├── .claude/skills/       # Education domain shared skills
 ├── .claude/settings.json # Automation hooks
+├── .claude/hooks/        # Hook, diagnostic and checkpoint scripts
+├── .claude/agents/       # Role subagents
 └── .husky/pre-commit     # Automatic validation
 
 Application Harness (fill this in)

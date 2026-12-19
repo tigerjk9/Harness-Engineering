@@ -52,6 +52,18 @@ Automatically handles environment check → CLAUDE.md initialization → first v
 > Natural language also works without the slash command.
 > "Build a quiz feature", "Add a grade management screen" → automatically triggers the `/edu-harness` workflow.
 
+### Step 4 (optional): Turn on pre-commit checks
+
+`.husky/pre-commit` only runs once husky is wired up. After `package.json` exists (usually right after `/quickstart`), run in the project root:
+
+```bash
+npm install --save-dev husky
+npm pkg set scripts.prepare=husky   # re-wires automatically on every npm install
+npx husky                           # points git hooks at .husky (leaves pre-commit untouched)
+```
+
+> `npx husky init` overwrites `.husky/pre-commit` with a single `npm test` line. If you use init, follow the order in section 4 of the [Detailed Harness Guide](docs/harness-guide.en.md).
+
 ---
 
 ## The /edu-harness 7-Stage Cycle
@@ -128,29 +140,41 @@ edu-harness/
 ├── LICENSE                # MIT License
 │
 ├── docs/
-│   ├── example-walkthrough.md   # ⭐ Hands-on walkthrough (start here)
-│   ├── education-principles.md  # Educational pedagogy reference
-│   ├── verification-rubric.md   # 6-dimension verification rubric (Dim1–Dim6)
-│   ├── decision-log.md          # Architecture Decision Records (ADR)
-│   ├── harness-audit.md         # Quarterly harness audit checklist
-│   ├── harness-audit-results.md # Audit result history
-│   ├── wcag-checklist.md        # WCAG accessibility checklist
-│   ├── harness-guide.ko.md      # Detailed harness guide (Korean)
-│   └── harness-guide.en.md      # Detailed harness guide (English)
+│   ├── example-walkthrough.md       # ⭐ Hands-on walkthrough (start here, Korean)
+│   ├── customization-guide.ko.md    # Harness build guide (Korean)
+│   ├── customization-guide.en.md    # Harness build guide (English)
+│   ├── harness-guide.ko.md          # Detailed harness guide (Korean)
+│   ├── harness-guide.en.md          # Detailed harness guide (English)
+│   ├── education-principles.md      # Educational pedagogy reference
+│   ├── verification-rubric.md       # 6-dimension verification rubric (Dim1–Dim6)
+│   ├── wcag-checklist.md            # WCAG accessibility checklist
+│   ├── decision-log.md              # Architecture Decision Records (ADR)
+│   ├── harness-audit.md             # Quarterly harness audit checklist
+│   ├── harness-audit-results.md     # Audit result history
+│   └── PRD.md                       # Product requirements document
 │
-├── .claude/
-│   ├── hooks/
-│   │   ├── harness-health.sh    # 🩺 Full status dashboard
-│   │   ├── system-check.sh      # 🔧 Environment check (19 items)
-│   │   ├── harness-checkpoint.sh # 💾 Level 2 self-repair (git stash)
-│   │   └── harness-evolve.sh    # 📝 Auto-log rule changes
-│   └── skills/
-│       ├── quickstart/          # 🚀 One-shot start (env check + init + verify)
-│       ├── edu-harness/         # 🎓 Feature entry point (7-stage cycle)
-│       ├── edu-harness-init/    # 🔧 Granular harness initialization (2 questions)
-│       ├── execution-loop/      # 🔄 Repeat until passing
-│       ├── objective-loop/      # 🎯 Repeat until score target + harness evolution
-│       └── verify/              # ✅ 6-dimension verification
+├── .husky/
+│   └── pre-commit         # ✅ Pre-commit checks (blocks answer leaks and secrets + verify)
+│
+└── .claude/
+    ├── settings.json      # Hook registration — verify after Bash, status summary on each prompt
+    ├── agents/            # 🤖 7 role subagents (1:1 with AGENTS.md roles)
+    │   ├── planner.md · coder.md · evaluator.md · reviewer.md
+    │   └── tester.md · pedagogy-reviewer.md · harness-auditor.md
+    ├── hooks/
+    │   ├── harness-hook.sh       # 🔗 Script run by the settings.json hooks
+    │   ├── harness-health.sh     # 🩺 Full status dashboard
+    │   ├── system-check.sh       # 🔧 Environment check (19 items)
+    │   ├── harness-checkpoint.sh # 💾 Level 2 self-repair (git stash)
+    │   └── harness-evolve.sh     # 📝 Auto-log rule changes
+    └── skills/
+        ├── README.md             # Skill catalog
+        ├── quickstart/           # 🚀 One-shot start (env check + init + verify)
+        ├── edu-harness/          # 🎓 Feature entry point (7-stage cycle)
+        ├── edu-harness-init/     # 🔧 Granular harness initialization (2 questions)
+        ├── execution-loop/       # 🔄 Repeat until passing
+        ├── objective-loop/       # 🎯 Repeat until score target + harness evolution
+        └── verify/               # ✅ 6-dimension verification
 ```
 
 ---
@@ -189,8 +213,8 @@ bash .claude/hooks/system-check.sh            # 🔧 Environment diagnosis
 
 ## Learn More
 
-- [Hands-on Walkthrough: EduQuiz Mini](docs/example-walkthrough.md) ⭐ Start here if new
-- [Harness Setup Guide](docs/customization-guide.ko.md)
+- [Hands-on Walkthrough: EduQuiz Mini (Korean)](docs/example-walkthrough.md) ⭐ Start here if new
+- [Harness Setup Guide](docs/customization-guide.en.md)
 - [Detailed Harness Guide (English)](docs/harness-guide.en.md)
 - [Skill Catalog](.claude/skills/README.md)
 - [한국어 가이드](docs/harness-guide.ko.md)

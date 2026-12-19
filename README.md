@@ -52,6 +52,18 @@ GitHub **"Use this template"** 버튼 → 새 리포지토리 생성
 > 슬래시 커맨드 없이 자연어로도 트리거됩니다.
 > "퀴즈 기능 만들어줘", "교사 성적 화면 추가해줘" → 자동으로 `/edu-harness` 워크플로우 실행.
 
+### 4단계 (선택): 커밋 전 자동 검증 켜기
+
+`.husky/pre-commit`은 husky를 연결해야 실제로 돌아갑니다. `package.json`이 생긴 뒤(보통 `/quickstart` 직후) 프로젝트 루트에서:
+
+```bash
+npm install --save-dev husky
+npm pkg set scripts.prepare=husky   # 이후 npm install 때 자동으로 다시 연결
+npx husky                           # git 훅 경로를 .husky로 연결 (pre-commit 파일은 그대로 둠)
+```
+
+> `npx husky init`은 `.husky/pre-commit`을 `npm test` 한 줄로 덮어씁니다. init을 쓴다면 [하네스 상세 가이드](docs/harness-guide.ko.md)의 '4. pre-commit 훅 설정' 순서를 따르세요.
+
 ---
 
 ## /edu-harness 7단계 사이클
@@ -128,29 +140,41 @@ edu-harness/
 ├── LICENSE                # MIT License
 │
 ├── docs/
-│   ├── example-walkthrough.md   # ⭐ 실전 워크스루 (처음이라면 여기부터)
-│   ├── education-principles.md  # 교육학 원칙 참조
-│   ├── verification-rubric.md   # 6차원 검증 루브릭 (Dim1~Dim6)
-│   ├── decision-log.md          # 아키텍처 결정 기록 (ADR)
-│   ├── harness-audit.md         # 분기별 하네스 감사 체크리스트
-│   ├── harness-audit-results.md # 감사 결과 기록
-│   ├── wcag-checklist.md        # WCAG 접근성 체크리스트
-│   ├── harness-guide.ko.md      # 하네스 상세 가이드 (한국어)
-│   └── harness-guide.en.md      # Harness detailed guide (English)
+│   ├── example-walkthrough.md       # ⭐ 실전 워크스루 (처음이라면 여기부터)
+│   ├── customization-guide.ko.md    # 하네스 구축 가이드 (한국어)
+│   ├── customization-guide.en.md    # Harness build guide (English)
+│   ├── harness-guide.ko.md          # 하네스 상세 가이드 (한국어)
+│   ├── harness-guide.en.md          # Harness detailed guide (English)
+│   ├── education-principles.md      # 교육학 원칙 참조
+│   ├── verification-rubric.md       # 6차원 검증 루브릭 (Dim1~Dim6)
+│   ├── wcag-checklist.md            # WCAG 접근성 체크리스트
+│   ├── decision-log.md              # 아키텍처 결정 기록 (ADR)
+│   ├── harness-audit.md             # 분기별 하네스 감사 체크리스트
+│   ├── harness-audit-results.md     # 감사 결과 기록
+│   └── PRD.md                       # 제품 요구사항 문서
 │
-├── .claude/
-│   ├── hooks/
-│   │   ├── harness-health.sh    # 🩺 전체 상태 대시보드
-│   │   ├── system-check.sh      # 🔧 환경 진단 (19항목)
-│   │   ├── harness-checkpoint.sh # 💾 Level 2 자기 복구 (git stash)
-│   │   └── harness-evolve.sh    # 📝 규칙 변경 자동 기록
-│   └── skills/
-│       ├── quickstart/          # 🚀 원클릭 시작 (환경점검+초기화+검증 one-shot)
-│       ├── edu-harness/         # 🎓 기능 구현 진입점 (7단계 사이클)
-│       ├── edu-harness-init/    # 🔧 세밀한 하네스 초기화 (2질문)
-│       ├── execution-loop/      # 🔄 합격 기준까지 반복
-│       ├── objective-loop/      # 🎯 수치 목표까지 반복 + 하네스 진화
-│       └── verify/              # ✅ 6차원 검증
+├── .husky/
+│   └── pre-commit         # ✅ 커밋 전 자동 검증 (정답 노출·비밀값 차단 + verify)
+│
+└── .claude/
+    ├── settings.json      # 훅 등록 — Bash 실행 후 verify, 프롬프트마다 상태 요약
+    ├── agents/            # 🤖 역할별 서브에이전트 7개 (AGENTS.md 역할과 1:1)
+    │   ├── planner.md · coder.md · evaluator.md · reviewer.md
+    │   └── tester.md · pedagogy-reviewer.md · harness-auditor.md
+    ├── hooks/
+    │   ├── harness-hook.sh       # 🔗 settings.json 훅 실행 스크립트
+    │   ├── harness-health.sh     # 🩺 전체 상태 대시보드
+    │   ├── system-check.sh       # 🔧 환경 진단 (19항목)
+    │   ├── harness-checkpoint.sh # 💾 Level 2 자기 복구 (git stash)
+    │   └── harness-evolve.sh     # 📝 규칙 변경 자동 기록
+    └── skills/
+        ├── README.md             # 스킬 카탈로그
+        ├── quickstart/           # 🚀 원클릭 시작 (환경점검+초기화+검증 one-shot)
+        ├── edu-harness/          # 🎓 기능 구현 진입점 (7단계 사이클)
+        ├── edu-harness-init/     # 🔧 세밀한 하네스 초기화 (2질문)
+        ├── execution-loop/       # 🔄 합격 기준까지 반복
+        ├── objective-loop/       # 🎯 수치 목표까지 반복 + 하네스 진화
+        └── verify/               # ✅ 6차원 검증
 ```
 
 ---

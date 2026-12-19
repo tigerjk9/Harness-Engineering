@@ -34,3 +34,13 @@
 - 직접 편집하거나 삭제해도 됩니다
 - 규칙이 쌓일수록 이 파일이 **하네스의 성장 연대기**가 됩니다
 - 다음 프로젝트 시작 시 이 파일을 보면 어떤 패턴이 반복됐는지 알 수 있습니다
+
+---
+
+## 템플릿 유지보수 기록
+
+> 템플릿 자체의 변경 기록입니다. 위 '규칙 추가 이력'(사용자 프로젝트용) 집계에는 들어가지 않습니다.
+
+| 날짜 | 파일 | 변경 | 맥락 |
+|------|------|------|------|
+| 2026-12-19 | `.claude/settings.json`, `.claude/hooks/harness-hook.sh`, `.claude/agents/*`, `.husky/pre-commit`, README·docs | 훅을 프로젝트 루트 기준으로 실행, `SETUP_REQUIRED` 판정 잘림·delta 기본값 수정, REJECTED일 때만 Claude에 알림(additionalContext). 읽기 전용 에이전트 5개에 `tools:` 제한. pre-commit REJECTED 원인 안내 보강. 문서 사실 오류(husky 순서, 없는 `/harness` 스킬, 링크, 워크스루 점수) 정정, README 파일 트리·pre-commit 활성화 안내 갱신 | repo-forge 순찰 |

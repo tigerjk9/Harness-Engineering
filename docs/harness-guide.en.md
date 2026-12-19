@@ -96,12 +96,12 @@ Show name, score, and rank. Must meet WCAG 2.1 AA accessibility.
 
 Internally orchestrates: Planner → Coder → Evaluator → Reviewer → verify.sh → HARNESS UPDATE.
 
-### /harness skill (General Workflow)
+### Non-education projects (General Workflow)
 
-For non-educational general project features:
+There is no separate skill — use `/edu-harness` as is. First answer N to Q2 ("Is this an education app?") in `/quickstart` (or `/edu-harness-init`); this removes the education domain section from `CLAUDE.md`. Then request features through the same entry point:
 
 ```
-/harness Create a user login feature.
+/edu-harness Create a user login feature.
 ```
 
 ### /verify skill (Standalone Verification)
@@ -131,15 +131,29 @@ The `.husky/pre-commit` file runs automatically before each commit.
 
 ### Activating the Default Config
 
+Run these in the project root (where `package.json` lives).
+
 ```bash
 # 1. Install Husky
 npm install --save-dev husky
 
-# 2. Initialize Husky
+# 2. Back up the EduHarness pre-commit first (husky init overwrites it with a single 'npm test' line)
+cp .husky/pre-commit .husky/pre-commit.bak
+
+# 3. Initialize Husky (points git hooks at .husky and adds "prepare": "husky" to package.json)
 npx husky init
 
-# 3. Replace pre-commit hook with EduHarness version
-# Copy the content from .husky/pre-commit in this repository
+# 4. Restore the EduHarness version
+mv .husky/pre-commit.bak .husky/pre-commit
+# If the file is already committed, git checkout -- .husky/pre-commit also restores it
+```
+
+You can also skip init and only wire up the hooks (does not overwrite pre-commit):
+
+```bash
+npm install --save-dev husky
+npm pkg set scripts.prepare=husky
+npx husky
 ```
 
 ### Customizing
