@@ -19,7 +19,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # verify.sh 실행하여 현재 점수 획득
 RAW=$(bash "$SCRIPT_DIR/../verify/verify.sh" 2>/dev/null)
 SCORE=$(echo "$RAW" | grep -oE 'SCORE=[0-9]+' | cut -d= -f2)
-VERDICT=$(echo "$RAW" | grep -oE 'VERDICT=[A-Z]+' | cut -d= -f2)
+VERDICT=$(echo "$RAW" | grep -oE 'VERDICT=[A-Z_]+' | cut -d= -f2)  # SETUP_REQUIRED 처럼 _ 포함 값
 C_FAIL=$(echo "$RAW" | grep -oE 'CRITICAL_FAIL=[0-9]+' | cut -d= -f2)
 HIGH=$(echo "$RAW" | grep -oE 'HIGH=[0-9]+/[0-9]+' | cut -d= -f2)
 MED=$(echo "$RAW" | grep -oE 'MEDIUM=[0-9]+/[0-9]+' | cut -d= -f2)
@@ -84,7 +84,9 @@ else
   # delta 트렌드 분석 (최근 3회)
   if [ -f "$LOG" ]; then
     RECENT_DELTAS=$(grep -oE 'delta: [+\-][0-9]+' "$LOG" 2>/dev/null | tail -3 | grep -oE '[+\-][0-9]+')
-    ZERO_COUNT=$(echo "$RECENT_DELTAS" | grep -c "^[+\-]0$" 2>/dev/null || echo 0)
+    # grep -c 는 0건이면 "0" 을 찍고 실패 코드로 끝나므로 '|| echo 0' 을 붙이면 "0<줄바꿈>0" 이 된다
+    ZERO_COUNT=$(printf '%s\n' "$RECENT_DELTAS" | grep -c "^[+\-]0$" 2>/dev/null)
+    [ -n "$ZERO_COUNT" ] || ZERO_COUNT=0
     DELTA_LIST=$(echo "$RECENT_DELTAS" | tr '\n' ' ')
 
     if [ -n "$DELTA_LIST" ]; then
