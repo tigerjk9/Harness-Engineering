@@ -188,22 +188,6 @@ if [ -f "package.json" ] && [ -f "tsconfig.json" ]; then
     echo "     부정적 피드백 문구 · <img> alt · 퀴즈 컴포넌트 <fieldset> · 피드백 영역 aria-live · quiz.type(FORMATIVE/SUMMATIVE)"
     echo "   검사별 기준: docs/verification-rubric.md, .claude/skills/verify/verify.sh 의 Dimension 주석"
     echo "   다시 확인: bash .claude/skills/verify/verify.sh"
-    # 알려진 오탐 안내 (판정은 그대로 — 원인 확인만 돕는다)
-    # GNU xargs 환경에서 <img> 가 하나도 없는 TSX 프로젝트는 verify.sh 의 alt 검사가 실패로 잡힐 수 있다
-    if xargs --version 2>/dev/null | grep -q "GNU" && [ -d "src" ]; then
-      TSX_COUNT=$(find src -type f -name "*.tsx" 2>/dev/null | grep -vc "\.test\.\|__tests__\|\.spec\." || true)
-      # sh -e 아래에서도 끊기지 않도록 루프 없이 find -exec 로 모으고, 0건일 때의 grep 실패는 || true 로 흡수
-      IMG_COUNT=$(find src -type f -name "*.tsx" -exec grep -l "<img" {} + 2>/dev/null \
-        | grep -vc "\.test\.\|__tests__\|\.spec\." || true)
-      if [ "${TSX_COUNT:-0}" -gt 0 ] && [ "${IMG_COUNT:-0}" -eq 0 ]; then
-        echo ""
-        echo "   ⚠️  참고: src/ 의 TSX 파일 ${TSX_COUNT}개 중 <img> 를 쓰는 파일이 없습니다."
-        echo "      이 환경(GNU xargs)에서는 verify.sh 의 <img> alt 검사가 이 경우에도 실패로 잡히는 알려진 오탐이 있습니다."
-        echo "      HIGH 가 1개만 모자라고 다른 HIGH 검사에 해당 사항이 없다면 이 오탐일 가능성이 큽니다."
-        echo "      확인: grep -rl '<img' src --include='*.tsx'   (아무것도 안 나오면 alt 위반은 없음)"
-        echo "      이 경우 저장소 Issue 로 알려 주세요. 검사 자체는 .claude/skills/verify/verify.sh 에서만 고칠 수 있습니다."
-      fi
-    fi
     echo ""
     echo "   수정 후 재시도: /execution-loop 실패 항목을 수정해줘"
     echo ""

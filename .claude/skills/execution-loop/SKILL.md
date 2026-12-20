@@ -87,7 +87,7 @@ settings.json 훅이 세션 시작 시 이 파일을 읽어 현재 루프 상태
 echo "루프 N/5 진행 중 — [기능명] — $(date +%Y-%m-%d)" > .execution-loop-state
 
 # 루프 완료 시
-echo "완료 — [기능명] — VERDICT=$(bash .claude/skills/verify/verify.sh 2>/dev/null | grep -oE 'VERDICT=[A-Z]+') — $(date +%Y-%m-%d)" > .execution-loop-state
+echo "완료 — [기능명] — VERDICT=$(bash .claude/skills/verify/verify.sh 2>/dev/null | grep -oE 'VERDICT=[A-Z_]+') — $(date +%Y-%m-%d)" > .execution-loop-state
 ```
 
 이 파일이 있으면 새 세션 시작 시 "이전 루프가 미완료 상태입니다" 알림이 표시됨.
