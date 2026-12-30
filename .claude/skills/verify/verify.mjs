@@ -194,7 +194,7 @@ function closeOf(code, open) {
         if (k >= 0 && PAIRS[code[stack[k]]] === c) { close[stack[k]] = i; stack.length = k }
       }
     }
-    if (pairCache.size > 32) pairCache.clear()
+    if (pairCache.size > 32) pairCache.clear(); openCache.clear()
     pairCache.set(code, close)
   }
   return close[open] ?? -1
@@ -525,11 +525,12 @@ function namedAnswers(f, a, b) {
 // 이름이 낯선 정답({ choices: […], keyChoiceId: "b" }). 만드는 사람마다 이름이 달라, 값이 보기 중 하나를 가리키는지 봅니다.
 //   value    적힌 값(숫자·문자열·그 목록)
 //   choices  { set: 보기의 id·글, list: 배열로 적혔는가, known: 보기를 읽을 수 있었는가 }
-const NOT_ANSWER = /^(?:students?|learners?|submitted|given|your|my|users?|picked|chosen|selected|default|initial|current|preset|checked|saved|draft|last|prev|previous)$/
+const NOT_ANSWER = /^(?:attempt(?:ed)?|entered|students?|learners?|submitted|given|your|my|users?|picked|chosen|selected|default|initial|current|preset|checked|saved|draft|last|prev|previous)$/
 const PLAIN = /^(?:choices|options|id|name|label|title|text|type|kind|category|value|placeholder|question|prompt|stem|q|align|sort|model|theme|recommended|fallback|exclusive|other|min|max|difficulty|points|score|level|unit)$/
 const EXPECTED = /^(?:target|winner|expected|truth)$/
 const nameWords = (name) => name.split(/_|(?=[A-Z])/).filter(Boolean).map((w) => w.toLowerCase())
-const hasAnswerWord = (name) => nameWords(name).some((w) => /^(?:answers?|correct|solutions?|right|key|ans)$/.test(w))
+// key·right 는 sortKey, rightLabel 처럼 다른 뜻으로 흔해, 혼자 쓰이거나 뒤에 보기·번호가 올 때(keyChoiceId)만 봄
+const hasAnswerWord = (name) => /^(?:key|right)(?:$|_?(?:answer|choice|option|id|index|idx))/i.test(name) || nameWords(name).some((w) => /^(?:answers?|correct|solutions?|ans)$/.test(w))
 function isAnswerField(name, value, choices, keys) {
   const words = nameWords(name), last = words.at(-1)
   if (PLAIN.test(name) || words.some((w) => NOT_ANSWER.test(w)) || (words.includes('response') && !words.includes('correct'))) return false
@@ -541,7 +542,7 @@ function isAnswerField(name, value, choices, keys) {
   if (list.every((v) => typeof v === 'string')) {
     if (!choices.known) return named && words.length > 1 && /^(?:ids?|choices?|options?)$/.test(last)
     if (!pointing) return false
-    return named || (expected ? asked || keys.includes('text') : asked && keys.some((k) => /^(?:hint|explanation|rationale|points|difficulty)$/.test(k)))
+    return named || (expected ? asked || keys.includes('text') : asked && keys.some((k) => /^(?:explanation|rationale)$/.test(k)))
   }
   if (!list.every((v) => Number.isInteger(v)) || (choices.known && !choices.list)) return false
   if (expected) return pointing && (asked || keys.includes('text'))

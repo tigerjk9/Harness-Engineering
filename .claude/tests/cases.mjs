@@ -185,11 +185,15 @@ export const cases = [
   { name: '정답에 기본값을 붙여 응답', expect: ['answer-exposure'], pkg: next, files: { 'src/app/api/quiz/route.ts': 'export function GET() {\n  return Response.json(qs.map((q) => ({ id: q.id, options: q.options, answer: q.answer ?? 0 })))\n}\n' } },
   ...[
     ['학생이 낸 답', '[{ question: "?", choices: ["가", "나"], studentAnswer: "나" }, { question: "?", choices: ["가", "나"], submittedAnswer: "나" }]'],
-    ['설문의 추천 보기', '[{ question: "학년은?", options: ["1", "2"], recommended: "1" }, { question: "과목은?", options: ["국어", "기타"], otherOption: "기타" }, { question: "알레르기", options: ["우유", "없음"], exclusive: "없음" }]'],
+    ['설문의 추천 보기', '[{ question: "학년은?", options: ["1", "2"], recommended: "1" }, { question: "과목은?", options: ["국어", "기타"], otherOption: "기타" }, { question: "알레르기", options: ["우유", "없음"], exclusive: "없음" }, { question: "학교급은?", options: ["초등", "중등"], schoolLevel: "초등", hint: "하나만", points: 1 }]'],
     ['정렬과 모델 설정', '[{ prompt: "정렬 기준", options: ["이름순", "점수순"], sort: "이름순" }, { prompt: "요약해 줘", options: ["gemini", "gpt"], model: "gemini" }]'],
     ['보기 개수', '[{ question: "?", options: ["가", "나"], answerOptions: 4, maxAnswerNumber: 3 }]'],
     ['보기의 부가 정보와 같은 값', '[{ question: "?", choices: [{ id: "a", type: "text", text: "가" }, { id: "b", type: "text", text: "나" }], answerType: "text" }]'],
   ].map(([name, data]) => ({ name: `정답이 아닌 값: ${name}`, expect: [], pkg: next, files: { 'src/components/Quiz.tsx': `${client}const bank = ${data}\nexport function Quiz() {\n  return <p>{bank.length}</p>\n}\n` } })),
+  { name: '정답이 아닌 값: Key 로 끝나는 화면 설정', expect: [], pkg: next, files: { 'src/components/Board.tsx': `${client}const initialState = { options: ["latest", "score"], sortKey: "latest", activeKey: "score", rightLabel: "score", page: 1 }\nexport function Board() {\n  return <p>{initialState.page}</p>\n}\n` } },
+  { name: '정렬 설정의 sortKey 를 다른 API 가 응답', expect: [], pkg: next, files: {
+    'src/lib/sort.ts': 'export const SORT = { options: [{ value: "latest", label: "최신순" }, { value: "score", label: "점수순" }], sortKey: "latest" }\n',
+    'src/app/api/posts/route.ts': 'export async function GET(req: Request) {\n  const sortKey = new URL(req.url).searchParams.get("sortKey")\n  try {\n    const posts = await loadPosts(sortKey)\n    return Response.json({ posts, sortKey })\n  } catch {\n    return Response.json({ error: "잠시 뒤 다시 시도해 주세요" }, { status: 500 })\n  }\n}\n' } },
   { name: '문항 은행에 있는 이름을 학생 답안에도 씀', expect: [], pkg: next, files: {
     'src/lib/bank.ts': 'export const HISTORY = [{ question: "?", choices: ["가", "나"], studentAnswer: "나", score: 1 }]\nexport const BANK = [{ question: "?", choices: [{ id: "a", text: "가" }, { id: "b", text: "나" }], answerId: "b" }]\n',
     'src/app/api/save/route.ts': 'export async function POST(req: Request) {\n  try {\n    const { studentAnswer, answerId } = await req.json()\n    return Response.json({ studentAnswer, answerId, score: 1 })\n  } catch {\n    return Response.json({ error: "다시 제출해 주세요" }, { status: 400 })\n  }\n}\n' } },
