@@ -50,7 +50,7 @@
 - Supabase·Drizzle 등 Prisma가 아닌 조회에서 통째로 가져온 결과
 - `Promise.all`·`$transaction`으로 받은 결과, 선언과 대입이 떨어진 변수(`let q; q = …`)
 - 다른 함수를 거쳐 나가는 정답(`json(shuffle(qs))`, `json(toDTO(q))`)
-- 보기(`choices`·`options`) 없이 혼자 쓰인 `answer`처럼 뜻이 넓은 이름의 필드. `answerIndex`는 값이 적혀 있거나 문항에서 꺼낼 때(`q.answerIndex`) 잡습니다
+- 보기(`choices`·`options`) 없이 혼자 쓰인 `answer`처럼 뜻이 넓은 이름의 필드. 보기와 나란히 적힌 데이터에서는 이름이 `keyChoiceId`처럼 낯설어도 값이 보기 중 하나를 가리키면 정답으로 봅니다. `answerIndex`는 값이 적혀 있거나 문항에서 꺼낼 때(`q.answerIndex`) 잡습니다
 
 통과했다고 정답 노출이 없다는 뜻은 아니므로 독립 검토(evaluator)가 실제 응답을 확인합니다.
 
