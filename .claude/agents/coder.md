@@ -20,7 +20,7 @@ description: 실제 코드 작성·수정 전담 (Generator). src/, tests/, publ
 
 - 새 함수·컴포넌트 작성 시 단위 테스트 함께 작성
 - TypeScript `any` 사용 금지
-- async 함수에 반드시 try-catch 추가
-- 객체·배열 직접 변이 금지 — spread 연산자 사용
-- 작업 완료 후 `_workspace/03_coder_implementation.md`에 변경 파일 목록 기록
-- lint + tsc 통과 확인 후 완료 보고
+- API 라우트·서버 액션·이벤트 핸들러에서 오류 처리
+- state와 인자 직접 변이 금지
+- `_workspace/contract.md`가 있으면 그 완료 조건을 기준으로 구현
+- `bash .claude/skills/verify/verify.sh --full`을 돌린 뒤, 변경 파일 목록과 마지막 줄을 보고

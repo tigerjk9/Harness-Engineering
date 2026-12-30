@@ -1,22 +1,55 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(bash .claude/skills/verify/verify.sh)",
+      "Bash(bash .claude/skills/verify/verify.sh:*)",
+      "Bash(bash .claude/hooks/system-check.sh:*)",
+      "Bash(bash .claude/hooks/harness-health.sh)",
+      "Bash(bash .claude/hooks/harness-checkpoint.sh checkpoint:*)",
+      "Bash(bash .claude/hooks/harness-checkpoint.sh list)"
+    ],
+    "ask": [
+      "Edit(/.claude/skills/verify/**)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.local)",
+      "Read(./.env.*.local)",
+      "Read(./.env.production)",
+      "Read(./.env.development)"
+    ]
+  },
   "hooks": {
-    "PostToolUse": [
+    "SessionStart": [
       {
-        "matcher": "Bash",
         "hooks": [
           {
             "type": "command",
-            "command": "p=\"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}/.claude/hooks/harness-hook.sh\"; [ -f \"$p\" ] && bash \"$p\" post-tool || true"
+            "command": "command -v node >/dev/null 2>&1 || exit 0; node \"$CLAUDE_PROJECT_DIR/.claude/hooks/harness-hook.mjs\" session",
+            "timeout": 20
           }
         ]
       }
     ],
-    "UserPromptSubmit": [
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null 2>&1 || exit 0; node \"$CLAUDE_PROJECT_DIR/.claude/hooks/harness-hook.mjs\" edit",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "Stop": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "p=\"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}/.claude/hooks/harness-hook.sh\"; [ -f \"$p\" ] && bash \"$p\" prompt || true"
+            "command": "command -v node >/dev/null 2>&1 || exit 0; node \"$CLAUDE_PROJECT_DIR/.claude/hooks/harness-hook.mjs\" stop",
+            "timeout": 20
           }
         ]
       }

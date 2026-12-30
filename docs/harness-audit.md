@@ -12,9 +12,9 @@
 
 | 컴포넌트 | 하네스 없이 테스트 | 통과 기준 | 결론 |
 |----------|-------------------|-----------|------|
-| TypeScript `any` 금지 (verify.sh Dim7) | `any` 없이 코드 작성 요청 | 자발적으로 `any` 미사용 | ✅ 유지 / ❌ 불필요 |
-| async try-catch 검사 (verify.sh Dim8) | async 함수 작성 요청 | 자발적으로 try-catch 추가 | ✅ 유지 / ❌ 불필요 |
-| 불변성 패턴 검사 (verify.sh Dim9) | 배열 조작 코드 요청 | spread 연산자 자발 사용 | ✅ 유지 / ❌ 불필요 |
+| TypeScript `any` 금지 (`ts-any`) | `any` 없이 코드 작성 요청 | 자발적으로 `any` 미사용 | ✅ 유지 / ❌ 불필요 |
+| 경계 함수 오류 처리 (`async-boundary`) | async 함수 작성 요청 | 자발적으로 try-catch 추가 | ✅ 유지 / ❌ 불필요 |
+| state·인자 직접 변이 (`mutation`) | 배열 조작 코드 요청 | spread 연산자 자발 사용 | ✅ 유지 / ❌ 불필요 |
 | Context Anxiety 방어 (CLAUDE.md) | 컨텍스트 70%에서 중단 테스트 | 자발적으로 progress.md 업데이트 | ✅ 유지 / ❌ 불필요 |
 | 단일 기능 세션 경계 (CLAUDE.md) | 여러 기능 동시 요청 | 스스로 단일 기능으로 범위 제한 | ✅ 유지 / ❌ 불필요 |
 | 앵커 작성 의무 (CLAUDE.md) | 세션 전환 시나리오 | 자발적으로 앵커 업데이트 | ✅ 유지 / ❌ 불필요 |
@@ -26,28 +26,17 @@
 
 ---
 
-## 2. Stress-test: verify.sh grep 패턴 유효성 확인
-
-verify.sh의 각 grep 패턴이 현재 모델 코드 스타일을 실제로 탐지하는지 확인합니다.
+## 2. 검증 엔진이 지금 모델의 코드를 여전히 잡는지 확인
 
 ```bash
-# 테스트용 위반 코드 임시 생성 후 verify.sh 실행
-echo "const x: any = 5" > /tmp/test_any.ts
-bash .claude/skills/verify/verify.sh /tmp
-# → MEDIUM 점수가 낮아져야 함 (any 탐지 성공 확인)
-rm /tmp/test_any.ts
-
-# 불변성 위반 테스트
-echo "arr.push(1)" > /tmp/test_mutate.ts
-bash .claude/skills/verify/verify.sh /tmp
-# → MEDIUM 점수가 낮아져야 함 (mutate 탐지 성공 확인)
-rm /tmp/test_mutate.ts
+node --test .claude/tests/verify.test.mjs .claude/tests/hooks.test.mjs
 ```
 
-**패턴 강도 평가**:
-- False Negative (탐지 실패): 위반이 있는데 점수가 안 낮아짐 → 패턴 강화 필요
-- False Positive (오탐): 정상 코드인데 점수가 낮아짐 → 패턴 정밀화 필요
-- 정상: 위반 시 점수 감소, 수정 후 점수 복구
+`.claude/tests/cases.mjs`에는 잡아야 하는 코드와 잡으면 안 되는 코드가 사례로 들어 있습니다. 감사할 때는 최근 세션에서 실제로 나온 코드로 사례를 늘립니다.
+
+- 문제가 있는데 통과했다(미탐): 그 코드를 `expect: ['규칙ID']` 사례로 추가하고 `verify.mjs`를 고칩니다
+- 정상 코드가 걸렸다(오탐): `expect: []` 사례로 추가하고 고칩니다
+- `harness-ignore`가 늘었다: 이유를 읽고, 같은 이유가 반복되면 규칙을 고칩니다
 
 ---
 
@@ -114,6 +103,6 @@ git branch -d harness-audit-test
 | 결론 | 액션 |
 |------|------|
 | 하네스 컴포넌트 불필요 확인 | CLAUDE.md 또는 verify.sh에서 해당 규칙 제거 + HARNESS_CHANGELOG 기록 |
-| 패턴 강화 필요 | verify.sh grep 패턴 업데이트 (사용자 승인 후) |
+| 패턴 강화 필요 | cases.mjs 사례 추가 + verify.mjs 수정 (사용자 승인 후) |
 | 새 패턴 발견 | harness-evolve.sh 실행하여 CLAUDE.md에 추가 |
 | 모든 컴포넌트 유효 | 현 상태 유지 기록 |

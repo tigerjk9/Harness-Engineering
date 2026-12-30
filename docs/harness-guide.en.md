@@ -129,26 +129,9 @@ Keep repeating until APPROVED.
 
 The `.husky/pre-commit` file runs automatically before each commit.
 
-### Activating the Default Config
+### Turning it on
 
-Run these in the project root (where `package.json` lives).
-
-```bash
-# 1. Install Husky
-npm install --save-dev husky
-
-# 2. Back up the EduHarness pre-commit first (husky init overwrites it with a single 'npm test' line)
-cp .husky/pre-commit .husky/pre-commit.bak
-
-# 3. Initialize Husky (points git hooks at .husky and adds "prepare": "husky" to package.json)
-npx husky init
-
-# 4. Restore the EduHarness version
-mv .husky/pre-commit.bak .husky/pre-commit
-# If the file is already committed, git checkout -- .husky/pre-commit also restores it
-```
-
-You can also skip init and only wire up the hooks (does not overwrite pre-commit):
+If you created the app with `/quickstart`, it is already on. If you added the harness to an existing project, run in the project root:
 
 ```bash
 npm install --save-dev husky
@@ -156,21 +139,9 @@ npm pkg set scripts.prepare=husky
 npx husky
 ```
 
-### Customizing
+`npx husky init` overwrites `.husky/pre-commit` with a single `npm test` line. If you ran it, restore the file with `git checkout -- .husky/pre-commit`.
 
-Modify for your project:
-
-```bash
-# Remove this block if you don't use ESLint
-if [ -f "package.json" ] && grep -q '"lint"' package.json; then
-  npm run lint
-fi
-
-# Remove this block if you don't use TypeScript
-if [ -f "tsconfig.json" ]; then
-  npx tsc --noEmit
-fi
-```
+The hook runs `verify.sh --full --strict` and blocks the commit when the verdict is REJECTED. When only part of your changes is staged, it also runs the static checks against the staged content itself. The checks themselves live in `.claude/skills/verify/verify.mjs`.
 
 ---
 

@@ -1,191 +1,68 @@
 ---
 name: edu-harness
 description: >
-  '만들어줘', '구현해줘', '추가해줘', '설계해줘', 'build', 'implement', 'add feature', 'create', 'design', 'make'가
-  포함된 모든 교육 앱 기능 요청에 반드시 이 스킬을 사용할 것.
-  퀴즈·레슨·학습 진도·교사 관리·평가·피드백·학생 인증 /
-  quiz, lesson, progress tracking, teacher dashboard, assessment, feedback, student auth 모두 해당.
-  계획→교육설계→구현→교육학검토→검증→하네스진화 전체 사이클을 실행한다.
+  교육 앱의 새 기능·화면·API를 만들어 달라는 요청을 받으면 코드를 쓰기 전에 먼저 부른다. 퀴즈, 레슨, 학습 진도, 성적, 피드백, 학생 인증, 교사 화면 등.
+  "퀴즈 기능을 만들어 줘", "성적 화면 추가해줘", "build a quiz feature" 같은 요청이 해당하며, 요구사항이 자세하거나 계획을 이미 승인했어도 부른다.
+  질문·설명, 한두 줄 수정, 문서 작업, 이미 있는 기능의 오류 수정에는 쓰지 않는다.
 ---
 
-# edu-harness 스킬
+# edu-harness — 기능 구현
 
-> 이 레포지토리의 **기본 진입점**입니다. 모든 기능 구현에 이 스킬을 사용하세요.
+계획 → 합의 → 교육 설계 → 구현 → 독립 검토 → 검증 → 정리
+
+규모에 맞춰 줄인다. 파일 1~2개짜리 작은 기능은 1단계를 대화 속 몇 줄로 끝내고, 4단계에서 evaluator만 부른다.
+
+## 1. 계획과 완료 조건 (승인 1회)
+
+`architecture.md`와 관련 코드를 읽고, 계획과 스프린트 계약을 **한 번에** 보여 주고 승인받는다. 작성법: `references/sprint.md`
 
 ```
-/edu-harness [기능 설명]
-
-예:
-/edu-harness 학생 퀴즈 응시 기능을 만들어줘. 형성평가로 설계해줘.
-/edu-harness 레슨 목록 페이지를 만들어줘.
-/edu-harness 교사 성적 관리 화면을 만들어줘.
-```
-
----
-
-## 트리거 기준
-
-**이 스킬을 써야 할 때:**
-- "퀴즈 기능 만들어줘", "학생 로그인 구현해줘"
-- "교사 성적 관리 화면 추가해줘", "레슨 목록 페이지 만들어줘"
-- 교육 앱의 모든 신규 기능·컴포넌트·API 구현 요청
-
-**이 스킬을 쓰면 안 될 때:**
-- "이 코드 설명해줘" → 설명만 요청
-- "오타 수정해줘", "색상 바꿔줘" → 1-2줄 수정
-- "verify 점수 올려줘" → `/objective-loop` 사용
-- "이 기능 고쳐줘 (이미 구현됨)" → `/execution-loop` 사용
-
----
-
-## _workspace/ 아티팩트 규칙
-
-각 단계 출력 파일(`_workspace/0N_*.md`)은 단계 7 완료까지 삭제하지 않습니다.
-이전 단계 아티팩트는 다음 단계에서 참조 가능해야 하며, 새 세션에서 재개 시 상태 복원 근거가 됩니다.
-각 단계 완료 시 `feature_list.json` 해당 항목 `passes: true` 표시 (passes 필드만, 다른 필드 변경 금지).
-
----
-
-## 단계 0.5 — feature_list.json 상태 확인 (SYSTEM CHECK 전)
-
-```bash
-cat feature_list.json 2>/dev/null || echo "feature_list.json 없음 — 단계 0으로 진행"
-```
-
-**feature_list.json 불변성 규칙**:
-- `passes` 필드만 수정 가능 (`true` / `false`)
-- 항목 내용(title, id, acceptanceCriteria) 임의 변경 금지
-- 항목 순서 변경 금지
-- 각 단계 완료 시 해당 항목 `passes: true` 표시 (다른 필드 변경 없이)
-
-feature_list.json 규칙 위반 시 → 즉시 중단, 원본 복원 후 재시작
-
----
-
-## 단계 0 — SYSTEM CHECK (자동, 매 실행 시)
-
-```bash
-bash .claude/hooks/system-check.sh
-```
-
-FAIL 항목이 있으면 해결 후 진행.
-
----
-
-## 단계 1 — PLAN
-
-progress.md, architecture.md, docs/education-principles.md를 먼저 읽고 계획 수립.
-3단계 이상이면 사용자 승인 필수.
-
-출력 저장: `_workspace/01_planner_plan.md`
-
----
-
-## 단계 1.5 — SPRINT CONTRACT (사용자 승인 필수)
-
-> Anthropic $9 vs $200 연구의 핵심 교훈: "완료의 의미를 사전에 합의했는가"
-
-PLAN 승인 직후 EDU DESIGN 전에 실행. 상세 가이드: `.claude/skills/edu-harness/references/sprint.md`
-
-```
-스프린트 계약: [기능명]
-
+[기능명]
+계획: 1) … — 파일  2) … — 파일
+위험: … → 대응
 완료 조건:
-- [ ] [교육 기능 조건]
-- [ ] [기술 조건]
-- [ ] [접근성 조건]
-
-비완료 조건: [다음 스프린트로 미루는 항목]
+- [ ] 직접 확인할 수 있는 조건 (교육 / 기술 / 접근성 / 테스트)
+이번에 하지 않는 것: …
 ```
 
-출력 저장: `_workspace/01_planner_sprint_contract.md`
+사용자가 요청에서 이미 정한 것은 다시 묻지 않는다. 승인받으면 `_workspace/contract.md`에 저장한다. 검토자와 다음 세션이 이 파일을 기준으로 삼는다.
 
----
+앱이 아직 없으면(`package.json` 없음) 먼저 `/quickstart`를 안내한다.
 
-## 단계 2 — EDU DESIGN
+## 2. 교육 설계
 
-평가 유형 결정(FORMATIVE/SUMMATIVE), 학습 흐름, 피드백 메시지 초안 확정.
-상세 기준: `.claude/skills/edu-harness/references/edu-design.md`
+평가 요소가 있을 때만 한다. `references/edu-design.md`를 읽고 형성/총괄 구분, 재시도, 정답 공개 시점, 피드백 문구를 정해 계약에 덧붙인다.
 
-출력 저장: `_workspace/02_edu_design.md`
-
----
-
-## 단계 3 — BUILD
-
-CLAUDE.md 규칙 1-5 준수. 단위 테스트 + jest-axe 접근성 테스트 함께 작성.
-
-**평가 무결성 필수 체크 (구현 중):**
-```
-□ API 응답에 isCorrect 없음
-□ 채점 로직 서버에만 존재
-□ quiz.type: "FORMATIVE" | "SUMMATIVE" 필드 구현
-□ 형성평가: maxAttempts null, 재시도 버튼 UI
-□ 총괄평가: maxAttempts 1
-□ 성적 변경 시 GradeAuditLog.create() 호출
-```
-
-출력 저장: `_workspace/03_coder_implementation.md` (변경 파일 목록)
-
----
-
-## 단계 4 — PEDAGOGY REVIEW
-
-Pedagogy Reviewer 역할. 코드 수정 없이 검토 리스트만 작성.
-상세 기준 + 양쪽 동시 읽기: `.claude/skills/edu-harness/references/pedagogy.md`
-
-출력 저장: `_workspace/04_pedagogy_review.md`
-
-🔴 항목이 있으면 → 단계 3으로 복귀
-
----
-
-## 단계 5 — VERIFY
+## 3. 구현
 
 ```bash
-bash .claude/skills/verify/verify.sh
+bash .claude/hooks/harness-checkpoint.sh checkpoint "[기능명] 구현 전"
 ```
 
-APPROVED이면 다음 단계. REJECTED이면 `/execution-loop` 진입.
+테스트를 함께 쓴다. 파일을 고칠 때마다 훅이 CRITICAL/HIGH 문제를 파일:줄로 알려 주므로 그 자리에서 고친다.
 
-출력 저장: `_workspace/05_verify_result.md`
+평가 기능이라면 채점은 서버에서만 하고, `quiz.type`에 따라 실제로 동작이 갈리는지(형성: 무제한 재시도와 재시도 버튼, 총괄: 1회), 성적 변경에 `gradeAuditLog.create()`가 있는지 확인한다.
 
----
+## 4. 독립 검토
 
-## 단계 6 — HARNESS UPDATE (자동 실행 필수)
+구현한 대화에서 스스로 검토하면 결함을 놓친다. Agent 도구로 아래 서브에이전트를 **한 메시지에서 동시에** 부른다. 구현 의도나 "잘 됐다"는 평가는 넘기지 말고, 기능명과 `_workspace/contract.md` 경로, 바뀐 파일 목록만 준다.
 
-**이 단계를 건너뛰면 하네스가 진화하지 않습니다.**
+- `evaluator` — 완료 조건을 하나씩 실행 증거로 확인
+- `pedagogy-reviewer` — 교육적 적절성 (평가·피드백·진도 화면일 때)
+- `reviewer` — 인증, 학생 데이터, 성적을 다룰 때 추가
 
-Pedagogy Reviewer나 구현 중 발견한 교육 패턴이 있으면:
-1. CLAUDE.md 직접 편집 (사용자 승인 불필요)
-2. HARNESS_CHANGELOG.md 기록
-3. `git commit -m "harness-evolve: [교육 규칙 요약]"`
+FAIL이나 🔴가 있으면 고치고, 지적한 에이전트에게만 다시 확인받는다. 두 번 반복해도 남으면 사용자에게 알린다.
 
-verify.sh 항목 변경은 반드시 사용자 승인 후.
+## 5. 검증
 
----
+```bash
+bash .claude/skills/verify/verify.sh --full
+```
 
-## 단계 7 — DONE
+REJECTED면 출력에 나온 파일:줄을 고친다. 여러 번 필요하면 `/execution-loop`. CONDITIONAL이면 남은 항목을 `progress.md`에 적는다.
 
-progress.md 업데이트 후 완료 선언.
+## 6. 정리
 
----
-
-## 내부 스킬
-
-| 스킬 | 역할 |
-|------|------|
-| `/execution-loop` | REJECTED 시 수정→검증 반복 |
-| `bash verify.sh` | 수치 검증 |
-| `/objective-loop` | 수치 목표 달성 |
-
----
-
-## 상세 참조
-
-| 단계 | 파일 |
-|------|------|
-| Sprint Contract | `.claude/skills/edu-harness/references/sprint.md` |
-| EDU DESIGN 기준 | `.claude/skills/edu-harness/references/edu-design.md` |
-| Pedagogy Reviewer | `.claude/skills/edu-harness/references/pedagogy.md` |
-| verify 상세 | `.claude/skills/verify/references/` |
+- `progress.md`를 고치고, 완료 조건별 결과와 못 한 것을 사용자에게 알린다.
+- 하네스에 규칙을 더하는 것은 **이번에 실제로 틀렸고, 다음에도 틀릴 만하고, 기존 규칙·훅이 막지 못한 것**이 있을 때만 한다. `CLAUDE.md`에 한 줄로 쓰고, 비슷한 규칙이 있으면 새로 쓰지 말고 고친다. 추가한 내용은 사용자에게 알린다. 없으면 건너뛴다.
+- 검증 기준을 바꿀 필요가 보이면 제안만 한다.

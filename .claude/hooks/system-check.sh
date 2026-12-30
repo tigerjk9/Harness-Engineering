@@ -6,7 +6,7 @@
 #
 # 사용법:
 #   bash .claude/hooks/system-check.sh          # 전체 진단 (상세 출력)
-#   bash .claude/hooks/system-check.sh --brief  # 한 줄 요약 (settings.json 훅용)
+#   bash .claude/hooks/system-check.sh --brief  # 한 줄 요약 (짧은 요약용)
 #
 # Exit code:
 #   0 — 모두 통과 또는 경고만 있음 (진행 가능)
@@ -22,6 +22,7 @@ for _a in "$@"; do
   esac
 done
 
+cd "$(dirname "$0")/../.." || exit 1
 PASS=0; FAIL=0; WARN=0
 
 # ── 출력 헬퍼 ─────────────────────────────────────────────────────
@@ -52,7 +53,7 @@ command -v git &>/dev/null \
 # ── 하네스 핵심 파일 ──────────────────────────────────────────────
 [ -f "CLAUDE.md" ] \
   && check_pass "CLAUDE.md (헌법)" \
-  || check_fail "CLAUDE.md" "헌법 파일 없음 — harness-init 먼저 실행"
+  || check_fail "CLAUDE.md" "헌법 파일 없음 — 템플릿에서 복사하세요"
 
 [ -f ".claude/skills/verify/verify.sh" ] \
   && check_pass "verify.sh" \
@@ -89,13 +90,13 @@ if [ -f "package.json" ]; then
     && check_pass "tsconfig.json" \
     || check_warn "tsconfig.json" "TypeScript 설정 없음 — verify --full tsc 건너뜀"
 else
-  check_warn "package.json" "아직 없음 — npm init 후 사용 권장"
+  check_warn "package.json" "아직 없음 — /quickstart 또는 bash .claude/hooks/scaffold-next.sh"
 fi
 
 # ── git hooks ─────────────────────────────────────────────────────
 # 파일이 있어도 git이 .husky를 훅 경로로 쓰지 않으면 실행되지 않음
 if [ ! -f ".husky/pre-commit" ]; then
-  check_warn "pre-commit hook" "npx husky init 필요 (커밋 자동 검증 비활성화 상태)"
+  check_warn "pre-commit hook" "파일 없음 — 커밋 자동 검증 꺼짐"
 elif git config core.hooksPath 2>/dev/null | grep -q "\.husky"; then
   check_pass ".husky/pre-commit"
 else

@@ -35,13 +35,15 @@ Click **"Use this template"** on GitHub → Create new repository
 
 ### Step 2: Start in one shot
 
+On a machine with Node.js 20+ and git, open Claude Code and type:
+
 ```
 /quickstart
 ```
 
-Automatically handles environment check → CLAUDE.md initialization → first verification. No need to run other skills first.
+It checks the environment, creates the Next.js app, fills in `CLAUDE.md`, turns on pre-commit checks, and runs the first verification. You only answer the project name and whether it is an education app.
 
-> For more granular initialization, you can run `/edu-harness-init` directly.
+> `npx create-next-app .` fails here because the folder already has files. `/quickstart` uses `bash .claude/hooks/scaffold-next.sh`, which creates the app without overwriting harness files.
 
 ### Step 3: Build your first feature
 
@@ -49,43 +51,40 @@ Automatically handles environment check → CLAUDE.md initialization → first v
 /edu-harness Build a student quiz feature. Design it as formative assessment.
 ```
 
-> Natural language also works without the slash command.
-> "Build a quiz feature", "Add a grade management screen" → automatically triggers the `/edu-harness` workflow.
-
-### Step 4 (optional): Turn on pre-commit checks
-
-`.husky/pre-commit` only runs once husky is wired up. After you create `package.json` (for example with `npx create-next-app`, which `/quickstart` suggests), run in the project root:
-
-```bash
-npm install --save-dev husky
-npm pkg set scripts.prepare=husky   # re-wires automatically on every npm install
-npx husky                           # points git hooks at .husky (leaves pre-commit untouched)
-```
-
-> `npx husky init` overwrites `.husky/pre-commit` with a single `npm test` line. If you use init, follow the order in section 4 of the [Detailed Harness Guide](docs/harness-guide.en.md).
+Plain requests such as "build a quiz feature" follow the same process.
 
 ---
 
-## The /edu-harness 7-Stage Cycle
+## What Happens Automatically
 
-That one line automatically runs all 7 stages below.
+Hooks in `.claude/settings.json` watch Claude's work. They stay silent when nothing is wrong.
+
+| When | What happens |
+|------|--------------|
+| Session start | Claude is told the current verify result, any unfinished loop, and the last checkpoint |
+| Right after a file edit | CRITICAL/HIGH problems in that file are reported as `file:line` with a fix. Claude fixes them on the spot |
+| When Claude tries to finish | If changed files still have CRITICAL/HIGH problems, it is sent back once |
+| On commit | `verify.sh --full` (static checks + lint + tsc + test) blocks the commit when REJECTED |
+| Push / PR | GitHub Actions runs the same check again |
+
+---
+
+## What /edu-harness Does
 
 ```
-Plan → Agree on Done → Edu Design → Build → Pedagogy Review → Verify → Harness Evolution
+Plan & agree on done → Edu design → Build → Independent review → Verify → Wrap up
 ```
 
-| Stage | Key Action | Why |
-|-------|-----------|-----|
-| 1. Plan | Identify affected files and risks | Blueprint before writing code |
-| 2. Agree on Done | Sprint contract — define "complete" explicitly | Align AI and human expectations upfront |
-| 3. Edu Design | Decide formative/summative, design feedback messages | Ensure code serves educational purpose |
-| 4. Build | Write code with unit tests + accessibility tests | Actual implementation |
-| 5. Pedagogy Review | Cross-check API↔frontend shape | Verify no answer leakage, retry policies |
-| 6. Verify | `verify.sh` 6-dimension automated scoring | Score-based APPROVED/REJECTED |
-| 7. Harness Evolution | Auto-accumulate rules in `CLAUDE.md` | AI quality improves each loop |
+| Stage | What |
+|-------|------|
+| 1. Plan and done criteria | Affected files, risks, and the definition of "done", approved in one round |
+| 2. Edu design | Formative vs summative, retries, when answers are shown, feedback wording |
+| 3. Build | Create a checkpoint, then implement with tests |
+| 4. Independent review | Separate agents that did not write the code (evaluator, pedagogy-reviewer) check the criteria and pedagogy |
+| 5. Verify | `verify.sh --full` |
+| 6. Wrap up | Update `progress.md`; add one rule to `CLAUDE.md` if a mistake is likely to repeat |
 
-With each loop, rules accumulate in `HARNESS_CHANGELOG.md`, and rubric gaps are surfaced for review.
-**Code changes are delegated to AI; rubric changes require human approval** — this prevents the Goodhart's Law trap.
+Code changes are delegated to AI; verification criteria need human approval. Claude Code asks before editing the criteria files.
 
 ---
 
@@ -115,16 +114,7 @@ With each loop, rules accumulate in `HARNESS_CHANGELOG.md`, and rubric gaps are 
 
 ## For Non-Education Projects
 
-The base structure of EduHarness (constitution, verification, execution loop) works for any project.
-
-When `/edu-harness-init` asks Q2 and you answer N, it automatically removes the education domain section from `CLAUDE.md`.
-The `[EDU-DOMAIN]` checks in `verify.sh` auto-pass when no quiz/feedback components are found — no extra configuration needed.
-
-```
-/edu-harness-init
-# Q2: Is this an education app? → N
-# → Removes edu domain section from CLAUDE.md, keeps all coding rules and verification structure
-```
+Answer "not an education app" in `/quickstart` and the education section is removed from `CLAUDE.md`. The answer-exposure and feedback-wording checks only fire on matching code, so nothing needs to be turned off.
 
 ---
 
@@ -146,58 +136,60 @@ edu-harness/
 │   ├── harness-guide.ko.md          # Detailed harness guide (Korean)
 │   ├── harness-guide.en.md          # Detailed harness guide (English)
 │   ├── education-principles.md      # Educational pedagogy reference
-│   ├── verification-rubric.md       # 6-dimension verification rubric (Dim1–Dim6)
+│   ├── verification-rubric.md       # Verification criteria (17 automated checks + items for humans)
 │   ├── wcag-checklist.md            # WCAG accessibility checklist
 │   ├── decision-log.md              # Architecture Decision Records (ADR)
 │   ├── harness-audit.md             # Quarterly harness audit checklist
 │   ├── harness-audit-results.md     # Audit result history
 │   └── PRD.md                       # Product requirements document
 │
-├── .husky/
-│   └── pre-commit         # ✅ Pre-commit checks (blocks answer leaks and secrets + verify)
+├── .husky/pre-commit      # ✅ verify --full before each commit
+├── .github/workflows/harness.yml   # ✅ Same check on push/PR + harness self-tests
 │
 └── .claude/
-    ├── settings.json      # Hook registration — verify after Bash, status summary on each prompt
+    ├── settings.json      # Hooks (session start, after edit, before stop) + permissions
     ├── agents/            # 🤖 7 role subagents (1:1 with AGENTS.md roles)
-    │   ├── planner.md · coder.md · evaluator.md · reviewer.md
-    │   └── tester.md · pedagogy-reviewer.md · harness-auditor.md
     ├── hooks/
-    │   ├── harness-hook.sh       # 🔗 Script run by the settings.json hooks
-    │   ├── harness-health.sh     # 🩺 Full status dashboard
-    │   ├── system-check.sh       # 🔧 Environment check (19 items)
-    │   ├── harness-checkpoint.sh # 💾 Level 2 self-repair (git stash)
-    │   └── harness-evolve.sh     # 📝 Auto-log rule changes
-    └── skills/
-        ├── README.md             # Skill catalog
-        ├── quickstart/           # 🚀 One-shot start (env check + init + verify)
-        ├── edu-harness/          # 🎓 Feature entry point (7-stage cycle)
-        ├── edu-harness-init/     # 🔧 Granular harness initialization (2 questions)
-        ├── execution-loop/       # 🔄 Repeat until passing
-        ├── objective-loop/       # 🎯 Repeat until score target + harness evolution
-        └── verify/               # ✅ 6-dimension verification
+    │   ├── harness-hook.mjs      # 🔗 Hook implementation
+    │   ├── harness-checkpoint.sh # 💾 Save / restore (never touches working files on save)
+    │   ├── scaffold-next.sh      # 🚀 Create the Next.js app without overwriting the harness
+    │   ├── system-check.sh       # 🔧 Environment check
+    │   ├── harness-health.sh     # 🩺 Full status
+    │   └── harness-evolve.sh     # 📝 Log rule changes
+    ├── skills/
+    │   ├── quickstart/           # 🚀 Run once at the start
+    │   ├── edu-harness/          # 🎓 Feature implementation
+    │   ├── verify/               # ✅ Verification engine (verify.mjs) + wrapper (verify.sh)
+    │   ├── execution-loop/       # 🔄 Fix until passing
+    │   ├── objective-loop/       # 🎯 Improve until a numeric target
+    │   └── edu-harness-init/     # 🔧 Re-sync docs with the code
+    └── tests/             # 🧪 Regression tests for the engine and hooks
 ```
 
 ---
 
 ## Skill Catalog
 
-| Skill | Purpose | When to use |
-|-------|---------|-------------|
-| `/quickstart` | **One-shot start** — env check, init, first verify | **First thing after clone** |
-| `/edu-harness-init` | Granular harness initialization | When re-init needed |
-| `/edu-harness` | 7-stage feature implementation workflow | Every feature |
-| `/execution-loop` | Auto-repeat until passing criteria met | When REJECTED |
-| `/objective-loop` | Auto-repeat until score target + harness evolution | Score improvement |
-| `/verify` | Measure 6-dimension quality score | Standalone check |
+| Skill | When to use |
+|-------|-------------|
+| `/quickstart` | Once, right after getting the template |
+| `/edu-harness` | Building a new feature |
+| `/verify` | Checking the current state |
+| `/execution-loop` | Fixing REJECTED or failing tests until they pass |
+| `/objective-loop` | Raising a score or metric to a numeric target |
+| `/edu-harness-init` | Re-syncing docs with the current code |
 
 ### Key Commands
 
 ```bash
-bash .claude/hooks/harness-health.sh          # 🩺 Full status at a glance
-bash .claude/skills/verify/verify.sh          # 📊 Code quality score (fast)
-bash .claude/skills/verify/verify.sh --full   # 📊 Full check (lint+tsc+test)
-bash .claude/hooks/system-check.sh            # 🔧 Environment diagnosis
+bash .claude/skills/verify/verify.sh          # Static checks: file:line and a fix for each problem
+bash .claude/skills/verify/verify.sh --full   # + lint · tsc · test
+bash .claude/hooks/harness-checkpoint.sh checkpoint "label"   # Save current state
+bash .claude/hooks/harness-checkpoint.sh restore [number]     # Roll back (can be undone)
+bash .claude/hooks/harness-health.sh          # Full status
 ```
+
+Static checks only catch problems that show up as patterns. Whether the retry button actually works or the wording fits the students' age is checked in the independent review stage and by you. If intended code is flagged, add `// harness-ignore rule-id: reason` on that line.
 
 ---
 
