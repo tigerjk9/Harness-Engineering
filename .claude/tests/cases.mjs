@@ -148,4 +148,7 @@ export const cases = [
     'src/components/List.tsx': `${client}export function List({ answers }: P) {\n  return <ul>{answers.map((a, answerIndex) => <li key={answerIndex}>{a}</li>)}</ul>\n}\n`,
     'src/components/NewQuestion.tsx': `${client}const empty = { question: "", options: ["", ""], answer: 0 }\nexport function NewQuestion() {\n  return <p>{empty.options.length}</p>\n}\n`,
     'src/app/api/submit/route.ts': server('    const { id, answerIndex } = await req.json()\n    const q = find(id)\n    return Response.json({ score: q.answerIndex === answerIndex ? 1 : 0 })') } },
+  { name: '보기 옆의 key·correct 가 정답 번호인 데이터를 응답', expect: ['answer-exposure'], pkg: next, files: { 'src/lib/a.ts': 'export const quizA = [{ id: "q1", text: "?", choices: ["가", "나"], key: 1 }]\n', 'src/app/api/a/route.ts': 'import { quizA } from "@/lib/a"\nexport function GET() {\n  return Response.json(quizA)\n}\n' } },
+  { name: '브라우저 코드의 보기와 correct 번호', expect: ['answer-exposure'], pkg: next, files: { 'src/components/Quiz.tsx': `${client}const quizzes = [{ question: "수도는?", options: ["서울", "부산"], correct: 0 }]\nexport function Quiz() {\n  return <p>{quizzes.length}</p>\n}\n` } },
+  { name: '보기 옆의 key 가 식별자인 입력 양식 설정', expect: [], pkg: next, files: { 'src/components/Filter.tsx': `${client}const filters = [{ key: "grade", label: "학년", options: ["1", "2"] }, { key: 2, label: "반", options: ["1", "2"] }]\nexport function Filter() {\n  return <p>{filters.length}</p>\n}\n` } },
 ]

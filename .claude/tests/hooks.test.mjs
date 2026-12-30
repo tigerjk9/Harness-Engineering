@@ -49,6 +49,15 @@ test('edit 훅: 링크를 거친 경로로 받은 파일도 알아본다', async
   assert.match(await r.hook('edit', { cwd: link, tool_input: { file_path: path.join(link, 'src/bad.ts') } }), /src\/bad\.ts:1/)
 })
 
+test('session 훅: 개인 스킬이 프로젝트 스킬을 가리면 알린다', async () => {
+  const r = await repo()
+  const run = () => r.sh('CLAUDE_CONFIG_DIR="$PWD/개인" node .claude/hooks/harness-hook.mjs session', '{}')
+  r.write('개인/skills/verify/SKILL.md', r.read('.claude/skills/verify/SKILL.md').replaceAll('\n', '\r\n'))
+  assert.doesNotMatch((await run()).out, /가립니다/) // 줄바꿈만 다른 같은 내용
+  r.write('개인/skills/edu-harness/SKILL.md', '옛 버전')
+  assert.match((await run()).out, /가립니다: edu-harness\. .*\.claude\/skills\/edu-harness\/SKILL\.md 를 직접 읽고/)
+})
+
 test('stop 훅: 바뀐 파일의 문제로 한 번만 막는다', async () => {
   const r = await repo()
   assert.equal(await r.hook('stop', {}), '')

@@ -492,15 +492,17 @@ function leaks(f, a, b, tainted = [], schema = null) {
   return out
 }
 
-// 보기와 나란히 값이 적힌 answer: { choices: […], answer: 2 }. answer 만으로는 FAQ 나 학생 답안일 수 있어 보기가 있을 때만 정답으로 봄
+// 보기와 나란히 값이 적힌 answer: { choices: […], answer: 2 }. answer 만으로는 FAQ 나 학생 답안일 수 있어 보기가 있을 때만 정답으로 봄.
+// correct·solution 도 같고, key 는 식별자로 흔히 쓰이므로 id 가 따로 있고 값이 번호일 때만 봄
 function quizAnswers(f, a, b) {
   const { code, text } = f, out = []
-  for (const m of allMatches(/(?<![\w$.])answer(['"]?)\s*:\s*(?=-?\d|['"`\[]|(?:q|quiz|question|item)\.answer\b)/g, text.slice(a, b))) {
+  for (const m of allMatches(/(?<![\w$.])(answer|correct|solution|key)(['"]?)\s*:\s*(?=-?\d|['"`\[]|(?:q|quiz|question|item)\.(?:answer|correct|solution|key)\b)/g, text.slice(a, b))) {
     const s = a + m.index, open = enclosing(code, s, a), close = open < 0 ? -1 : closeOf(code, open)
-    if (code[open] !== '{' || close < 0 || (code[s] === ' ') !== (m[1] !== '')) continue
+    if (code[open] !== '{' || close < 0 || (code[s] === ' ') !== (m[2] !== '')) continue
     const obj = text.slice(open, close)
     if (!/[{,\s'"](?:choices|options)['"]?\s*[:,]/.test(obj) || /(['"`])\1/.test(obj)) continue // 빈 문자열이 있으면 새 문항 입력 양식
-    out.push({ index: s, what: 'answer' })
+    if (m[1] === 'key' && !(/[{,\s'"]id['"]?\s*[:,]/.test(obj) && /^\s*(?:\d|\w+\.key\b)/.test(text.slice(s + m[0].length)))) continue
+    out.push({ index: s, what: m[1] })
   }
   return out
 }
@@ -571,7 +573,7 @@ function checkAnswerExposure(f, ctx, hit) {
       if (before !== '.' && states.has(m[0])) continue
       hit('answer-exposure', f, m.index, `브라우저로 내려가는 코드에 ${m[0]}`)
     }
-    for (const x of quizAnswers(f, 0, f.code.length)) hit('answer-exposure', f, x.index, '브라우저로 내려가는 코드에 보기와 정답(answer)')
+    for (const x of quizAnswers(f, 0, f.code.length)) hit('answer-exposure', f, x.index, `브라우저로 내려가는 코드에 보기와 정답(${x.what})`)
     for (const imp of f.imports) {
       if (imp.typeOnly || !imp.spec.endsWith('.json')) continue
       const p = ctx.jsonPath(f.rel, imp.spec)

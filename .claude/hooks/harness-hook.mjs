@@ -6,7 +6,8 @@
 //
 // 문제가 없으면 아무것도 출력하지 않습니다. 훅 자체의 오류는 작업을 막지 않습니다.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { analyze, formatFindings, score } from '../skills/verify/verify.mjs'
@@ -31,8 +32,22 @@ function changedFiles() {
     .filter((x) => x.startsWith(prefix)).map((x) => x.slice(prefix.length))
 }
 
+// 이름이 같으면 개인 스킬(~/.claude/skills)이 프로젝트 스킬보다 우선해, 하네스의 절차가 불리지 않습니다
+function shadowedSkills() {
+  const personal = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(homedir(), '.claude'), 'skills')
+  const text = (p) => { try { return readFileSync(p, 'utf8').replaceAll('\r\n', '\n') } catch { return '' } }
+  try {
+    return readdirSync(path.join(ROOT, '.claude/skills')).filter((name) => {
+      const mine = text(path.join(personal, name, 'SKILL.md'))
+      return mine && mine !== text(path.join(ROOT, '.claude/skills', name, 'SKILL.md'))
+    })
+  } catch { return [] }
+}
+
 function session() {
   const out = []
+  const shadowed = shadowedSkills()
+  if (shadowed.length) out.push(`개인 스킬이 이름이 같은 프로젝트 스킬을 가립니다: ${shadowed.join(', ')}. 이 스킬이 필요하면 Skill 도구로 부르지 말고 ${shadowed.map((x) => `.claude/skills/${x}/SKILL.md`).join(', ')} 를 직접 읽고 그 절차를 따르세요.`)
   if (/\[YOUR_PROJECT_NAME\]/.test(read('CLAUDE.md'))) out.push('CLAUDE.md가 아직 템플릿 상태입니다. 사용자가 앱을 만들려 하면 /quickstart 를 먼저 권하세요.')
   const r = analyze(ROOT), s = score(r)
   if (s.verdict !== 'SETUP_REQUIRED') out.push(`verify: ${s.line}`)
