@@ -37,7 +37,14 @@ const TEST_FILES = /(\.test\.|\.spec\.|\.stories\.|\.d\.ts$)/
 const CONFIG_FILES = /\.config\.[mc]?[jt]s$/ // 비밀값 검사만 함
 const AUTHOR_PATH = /(^|[/(])(teachers?|admin|instructors?|authoring)([)/]|$)/i
 const SERVER_PATH = /(^|\/)(api|server|backend|functions|prisma|db|scripts)\/|\.server\.|(^|\/)route\.[tj]s$/
-const ANSWER = '(?:isCorrect|is_correct|correctAnswers?|correctAnswerIds?|correct_answers?|correct_answer_id|correctChoices?|correctChoiceIds?|correctOptions?|correctOptionIds?|correctIndex|answerKey)'
+const ANSWER = `(?:${[
+  'is_?[cC]orrect',
+  'correct(?:Answer|Choice|Option)s?(?:Ids?|Index|Indexes|Indices|Idx)?', 'correct(?:Index|Indexes|Indices|Idx)',
+  'correct_(?:answer|choice|option)s?(?:_ids?|_index|_idx)?', 'correct_(?:index|idx)',
+  'rightAnswers?', 'right_answers?', 'answer(?:Key|Index|Idx)', 'answer_(?:key|index|idx)',
+].join('|')})`
+// 문항에서는 정답이지만 제출 화면에서는 학생이 고른 답일 수도 있는 이름
+const PICKED = /^answer_?(?:index|idx)$/i
 const esc = (s) => s.replace(/[$.*+?()[\]{}|\\^]/g, '\\$&')
 
 // ── 규칙 정의 ─────────────────────────────────────────────────────
@@ -325,7 +332,8 @@ function prismaSchema(files) {
     if (!f.rel.endsWith('.prisma')) continue
     for (const m of allMatches(/\bmodel\s+(\w+)\s*\{([^}]*)\}/g, f.text)) {
       const fields = allMatches(/^[ \t]*(\w+)[ \t]+(\w+)/gm, m[2]).map((x) => [x[1], x[2]])
-      models.set(m[1], { fields, answer: fields.some(([name]) => new RegExp(`^${ANSWER}$`).test(name)) })
+      models.set(m[1], { fields, answer: fields.some(([name]) => new RegExp(`^${ANSWER}$`).test(name))
+        || (fields.some(([name]) => name === 'answer') && fields.some(([name]) => /^(?:choices|options)$/.test(name))) })
     }
   }
   const withAnswer = new Set([...models].filter(([, v]) => v.answer).map(([k]) => k))
@@ -453,6 +461,7 @@ function leaks(f, a, b, tainted = [], schema = null) {
     const chain = /(?:[\w$]+(?:\[[^\][]*\])?\??\.)*$/.exec(code.slice(Math.max(a, s - 120), s))[0]
     if (isKey(s, e) || carried(s - chain.length, e)) out.push({ index: s, what: m[0] })
   }
+  for (const x of quizAnswers(f, a, b)) if (!dropped(x.index)) out.push(x)
   for (const t of tainted) {
     for (const m of allMatches(new RegExp(`(?<![\\w$]|(?<!\\.\\.)\\.)${esc(t.name)}(?![\\w$])`, 'g'), code.slice(a, b))) {
       const s = a + m.index
@@ -479,6 +488,19 @@ function leaks(f, a, b, tainted = [], schema = null) {
       const s = a + m.index, open = s + m[0].length - 1, close = closeOf(code, open)
       if (close > 0 && close < b && fetchesAnswers(code, schema, m[1], open, close) && carried(s, close + 1)) out.push({ index: s, what: `${m[1]} 조회 결과`, tainted: true })
     }
+  }
+  return out
+}
+
+// 보기와 나란히 값이 적힌 answer: { choices: […], answer: 2 }. answer 만으로는 FAQ 나 학생 답안일 수 있어 보기가 있을 때만 정답으로 봄
+function quizAnswers(f, a, b) {
+  const { code, text } = f, out = []
+  for (const m of allMatches(/(?<![\w$.])answer(['"]?)\s*:\s*(?=-?\d|['"`\[]|(?:q|quiz|question|item)\.answer\b)/g, text.slice(a, b))) {
+    const s = a + m.index, open = enclosing(code, s, a), close = open < 0 ? -1 : closeOf(code, open)
+    if (code[open] !== '{' || close < 0 || (code[s] === ' ') !== (m[1] !== '')) continue
+    const obj = text.slice(open, close)
+    if (!/[{,\s'"](?:choices|options)['"]?\s*[:,]/.test(obj) || /(['"`])\1/.test(obj)) continue // 빈 문자열이 있으면 새 문항 입력 양식
+    out.push({ index: s, what: 'answer' })
   }
   return out
 }
@@ -543,14 +565,19 @@ function checkAnswerExposure(f, ctx, hit) {
         const base = /([\w$]+)\??\.$/.exec(f.text.slice(Math.max(0, m.index - 40), m.index))?.[1] ?? ''
         if (!/choice|option|^(c|o|ch|opt)$/i.test(base)) continue
       }
+      // answerIndex 는 값이 박혀 있거나(answerIndex: 2) 문항에서 꺼낼 때(q.answerIndex)만. 제출할 답의 번호는 노출이 아님
+      if (PICKED.test(m[0]) && !/^['"]?\s*:\s*\d/.test(after)
+        && !/(?:\b(?:q|quiz|question|item|current\w*)|\])[?!]?\.$/i.test(f.text.slice(Math.max(0, m.index - 40), m.index))) continue
       if (before !== '.' && states.has(m[0])) continue
       hit('answer-exposure', f, m.index, `브라우저로 내려가는 코드에 ${m[0]}`)
     }
+    for (const x of quizAnswers(f, 0, f.code.length)) hit('answer-exposure', f, x.index, '브라우저로 내려가는 코드에 보기와 정답(answer)')
     for (const imp of f.imports) {
       if (imp.typeOnly || !imp.spec.endsWith('.json')) continue
       const p = ctx.jsonPath(f.rel, imp.spec)
       try {
-        if (p && statSync(p).size < 2e6 && new RegExp(`"${ANSWER}"\\s*:`).test(readFileSync(p, 'utf8'))) hit('answer-exposure', f, imp.index, `브라우저로 내려가는 ${imp.spec} 에 정답 필드`)
+        const json = p && statSync(p).size < 2e6 ? readFileSync(p, 'utf8') : ''
+        if (new RegExp(`"${ANSWER}"\\s*:`).test(json) || (/"answer"\s*:/.test(json) && /"(?:choices|options)"\s*:/.test(json))) hit('answer-exposure', f, imp.index, `브라우저로 내려가는 ${imp.spec} 에 정답 필드`)
       } catch { /* 읽을 수 없는 파일 */ }
     }
     return
@@ -594,7 +621,7 @@ function checkAnswerExposure(f, ctx, hit) {
       const name = /^<([\w$]+)/.exec(t.src)[1]
       const imp = f.imports.find((x) => new RegExp(`(?<![\\w$])${esc(name)}(?![\\w$])`).test(x.clause))
       if (imp?.target && !ctx.client.has(imp.target)) continue
-      if (new RegExp(`\\s${ANSWER}\\s*=`).test(t.src)) { hit('answer-exposure', f, t.index, '정답 데이터를 컴포넌트 prop으로 전달'); continue }
+      if (allMatches(new RegExp(`\\s(${ANSWER})\\s*=`, 'g'), t.src).some((x) => !PICKED.test(x[1]))) { hit('answer-exposure', f, t.index, '정답 데이터를 컴포넌트 prop으로 전달'); continue }
       for (const m of allMatches(/=\s*\{|\{\s*\.\.\./g, code.slice(t.index, t.end))) {
         const open = t.index + m.index + m[0].indexOf('{'), close = closeOf(code, open)
         if (close > 0 && leaks(f, open + 1, close, tainted, ctx.schema).length) { hit('answer-exposure', f, t.index, '정답 데이터를 컴포넌트 prop으로 전달'); break }
