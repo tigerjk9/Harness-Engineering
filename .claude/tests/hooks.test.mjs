@@ -52,7 +52,7 @@ test('edit 훅: 링크를 거친 경로로 받은 파일도 알아본다', async
 test('session 훅: 개인 스킬이 프로젝트 스킬을 가리면 알린다', async () => {
   const r = await repo()
   const run = () => r.sh('CLAUDE_CONFIG_DIR="$PWD/개인" node .claude/hooks/harness-hook.mjs session', '{}')
-  r.write('개인/skills/verify/SKILL.md', r.read('.claude/skills/verify/SKILL.md').replaceAll('\n', '\r\n'))
+  r.write('개인/skills/verify/SKILL.md', r.read('.claude/skills/verify/SKILL.md').replace(/\r?\n/g, '\r\n'))
   assert.doesNotMatch((await run()).out, /가립니다/) // 줄바꿈만 다른 같은 내용
   r.write('개인/skills/edu-harness/SKILL.md', '옛 버전')
   assert.match((await run()).out, /가립니다: edu-harness\. .*\.claude\/skills\/edu-harness\/SKILL\.md 를 직접 읽고/)
