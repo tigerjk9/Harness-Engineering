@@ -163,4 +163,34 @@ export const cases = [
     'src/app/quiz/page.tsx': 'import { BANK, toPublic } from "@/lib/bank"\nimport { Quiz } from "./quiz"\nexport default function Page() {\n  return <Quiz questions={BANK.map(toPublic)} />\n}\n',
     'src/app/quiz/quiz.tsx': `${client}export function Quiz({ questions }: P) {\n  return <p>{questions.length}</p>\n}\n` } },
   { name: '보기를 가리키지만 정답이 아닌 설정', expect: [], pkg: next, files: { 'src/components/Settings.tsx': `${client}const fields = [\n  { name: "level", label: "난이도", options: ["쉬움", "보통"], defaultValue: "보통" },\n  { text: "글자 크기", options: ["작게", "크게"], selected: "크게", keyboardHint: 1 },\n  { question: "오늘 기분은?", options: ["좋음", "보통"], placeholder: "보통", answerCount: 2 },\n  { question: "퀴즈", choices: ["가", "나"], correctMessage: "잘했어요", points: 1 },\n]\nexport function Settings() {\n  return <p>{fields.length}</p>\n}\n` } },
+  // ── 문항 데이터의 여러 모양 ──
+  ...[
+    ['글자로 가리킨 정답', '[{ question: "?", options: ["가", "나"], correct: "B" }]'],
+    ['글자로 가리킨 복수 정답', '[{ question: "?", options: ["가", "나", "다"], correct: ["A", "C"] }]'],
+    ['객체로 적은 보기', '[{ question: "?", options: { A: "가", B: "나" }, correct: "B" }]'],
+    ['상수로 뺀 보기', '[{ question: "?", choices: C, keyChoiceId: "b" }]'],
+    ['섞은 보기', '[{ question: "?", options: shuffle(["가", "나"]), correct: "나" }]'],
+    ['as const 를 붙인 정답', '[{ question: "?", options: ["가", "나"], answer: 1 as const }]'],
+    ['쉼표가 든 정답', '[{ question: "?", options: ["서울, 부산", "나"], answer: ["서울, 부산"] }]'],
+    ['보기가 한 단계 안에 있음', '[{ question: { stem: "?", options: ["가", "나"] }, correct: 1 }]'],
+    ['그림 보기', '[{ question: "?", choices: [{ id: "a", text: "", image: "/a.png" }, { id: "b", text: "", image: "/b.png" }], keyChoiceId: "a" }]'],
+    ['숫자 보기를 가리킴', '[{ question: "2+3?", options: [4, 5, 6], target: 5 }]'],
+  ].map(([name, data]) => ({ name: `문항 모양: ${name}`, expect: ['answer-exposure'], pkg: next, files: { 'src/components/Quiz.tsx': `${client}const bank = ${data}\nexport function Quiz() {\n  return <p>{bank.length}</p>\n}\n` } })),
+  ...[
+    ['BOM 이 붙은 파일', '\uFEFF[{ "question": "?", "options": ["가", "나"], "correctAnswer": 1 }]'],
+    ['객체로 적은 보기', '[{ "question": "?", "options": { "A": "가", "B": "나" }, "answer": "B" }]'],
+    ['O/X 문항', '[{ "question": "?", "options": ["O", "X"], "answer": true }]'],
+    ['보기가 한 단계 안에 있음', '[{ "question": { "text": "?", "options": ["가", "나"] }, "answer": 1 }]'],
+  ].map(([name, data]) => ({ name: `JSON 문항 모양: ${name}`, expect: ['answer-exposure'], pkg: next, files: { 'src/data/quiz.json': data, 'src/components/Quiz.tsx': `${client}import quiz from "@/data/quiz.json"\nexport function Quiz() {\n  return <p>{quiz.length}</p>\n}\n` } })),
+  { name: '정답에 기본값을 붙여 응답', expect: ['answer-exposure'], pkg: next, files: { 'src/app/api/quiz/route.ts': 'export function GET() {\n  return Response.json(qs.map((q) => ({ id: q.id, options: q.options, answer: q.answer ?? 0 })))\n}\n' } },
+  ...[
+    ['학생이 낸 답', '[{ question: "?", choices: ["가", "나"], studentAnswer: "나" }, { question: "?", choices: ["가", "나"], submittedAnswer: "나" }]'],
+    ['설문의 추천 보기', '[{ question: "학년은?", options: ["1", "2"], recommended: "1" }, { question: "과목은?", options: ["국어", "기타"], otherOption: "기타" }, { question: "알레르기", options: ["우유", "없음"], exclusive: "없음" }]'],
+    ['정렬과 모델 설정', '[{ prompt: "정렬 기준", options: ["이름순", "점수순"], sort: "이름순" }, { prompt: "요약해 줘", options: ["gemini", "gpt"], model: "gemini" }]'],
+    ['보기 개수', '[{ question: "?", options: ["가", "나"], answerOptions: 4, maxAnswerNumber: 3 }]'],
+    ['보기의 부가 정보와 같은 값', '[{ question: "?", choices: [{ id: "a", type: "text", text: "가" }, { id: "b", type: "text", text: "나" }], answerType: "text" }]'],
+  ].map(([name, data]) => ({ name: `정답이 아닌 값: ${name}`, expect: [], pkg: next, files: { 'src/components/Quiz.tsx': `${client}const bank = ${data}\nexport function Quiz() {\n  return <p>{bank.length}</p>\n}\n` } })),
+  { name: '문항 은행에 있는 이름을 학생 답안에도 씀', expect: [], pkg: next, files: {
+    'src/lib/bank.ts': 'export const HISTORY = [{ question: "?", choices: ["가", "나"], studentAnswer: "나", score: 1 }]\nexport const BANK = [{ question: "?", choices: [{ id: "a", text: "가" }, { id: "b", text: "나" }], answerId: "b" }]\n',
+    'src/app/api/save/route.ts': 'export async function POST(req: Request) {\n  try {\n    const { studentAnswer, answerId } = await req.json()\n    return Response.json({ studentAnswer, answerId, score: 1 })\n  } catch {\n    return Response.json({ error: "다시 제출해 주세요" }, { status: 400 })\n  }\n}\n' } },
 ]

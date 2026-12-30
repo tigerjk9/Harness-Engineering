@@ -201,10 +201,20 @@ function closeOf(code, open) {
 }
 
 // i 를 감싸는 가장 가까운 열린 괄호의 위치 (lo 앞으로는 보지 않음, 없으면 -1)
+const openCache = new Map()
+function openOf(code, close) {
+  let open = openCache.get(code)
+  if (!open) {
+    open = new Int32Array(code.length).fill(-1)
+    for (let i = 0; i < code.length; i++) if (PAIRS[code[i]]) { const j = closeOf(code, i); if (j >= 0) open[j] = i }
+    openCache.set(code, open)
+  }
+  return open[close]
+}
 function enclosing(code, i, lo = 0) {
   for (let k = i - 1, depth = 0; k >= lo; k--) {
     const c = code[k]
-    if (c === ')' || c === '}' || c === ']') depth++
+    if (c === ')' || c === '}' || c === ']') { const o = depth ? -1 : openOf(code, k); if (o >= lo) k = o; else depth++ }
     else if (c === '(' || c === '{' || c === '[') { if (!depth) return k; depth-- }
   }
   return -1
@@ -347,8 +357,8 @@ function prismaSchema(files) {
 //   student  그중 교사·관리자 화면이 아닌 곳에서 시작해 닿는 파일
 function projectModel(root, files, pkg) {
   // 문항 데이터에서 알아낸 정답 필드 이름. 다른 파일이 그 이름을 응답에 싣는지 보는 데 씀.
-  // answer·correct 처럼 한 낱말인 이름은 채점 결과에도 흔하므로 제외
-  const learned = new Set(files.filter((f) => !f.rel.endsWith('.prisma')).flatMap((f) => quizAnswers(f, 0, f.code.length).map((x) => x.what)).filter((x) => /_|[a-z][A-Z]/.test(x)))
+  // answer·correct 처럼 한 낱말이거나 answerId 처럼 학생 답안에도 쓰는 이름은 제외
+  const learned = new Set(files.filter((f) => !f.rel.endsWith('.prisma')).flatMap((f) => quizAnswers(f, 0, f.code.length).map((x) => x.what)).filter(isTelling))
   const names = `(?:${[ANSWER, ...[...learned].map(esc)].join('|')})`
   for (const f of files) f.answerNames = names
   const byPath = new Map(files.map((f) => [f.rel, f]))
@@ -497,72 +507,126 @@ function leaks(f, a, b, tainted = [], schema = null) {
   return out
 }
 
-// 문항 데이터({ choices: […], keyChoiceId: "b" })에서 이 필드가 정답인가. 이름은 만드는 사람마다 달라 값을 먼저 봅니다.
-//   value    적힌 값(숫자·문자열·그 목록)
-//   choices  보기에 적힌 문자열(id·글). 값이 이 중 하나를 가리키면 이름과 관계없이 정답
-const SETTING = /^(?:choices|options|id|name|label|title|text|type|kind|category|value|placeholder|question|prompt|default|selected|initial|current|checked|preset|picked|chosen)$|^(?:default|selected|initial|current|preset|picked|user|my)[A-Z_]/
-function isAnswerField(name, value, choices, keys) {
-  if (SETTING.test(name)) return false
-  const words = name.split(/_|(?=[A-Z])/).map((w) => w.toLowerCase()), last = words.at(-1)
-  const named = words.some((w) => /^(?:answers?|correct|solutions?|right|key|ans)$/.test(w))
-  const list = Array.isArray(value) ? value : [value]
-  if (!list.length) return false
-  if (list.every((v) => typeof v === 'string')) {
-    if (list.every((v) => choices.has(v))) return named || keys.some((k) => /^(?:question|prompt|stem|explanation|problem)$/.test(k))
-    return /^(?:answers?|solutions?)$/.test(name) && list.every((v) => v !== '')
-  }
-  if (!named || !list.every((v) => Number.isInteger(v))) return false
-  if (name === 'key') return keys.includes('id') // key 는 식별자로도 흔히 쓰임
-  return /^(?:answers?|correct|solutions?|right|ans|key|index|indexes|indices|idx|id|ids|no|num|number|choices?|options?|pos|position)$/.test(last)
-}
-
-// [a,b) 안의 문항 데이터에서 정답 필드의 위치와 이름
-function quizAnswers(f, a, b) {
-  const { code, text } = f, out = [], seen = new Set()
-  const literal = (v) => {
-    if (/^-?\d+$/.test(v)) return Number(v)
-    const str = /^(['"`])((?:(?!\1)[^\\]|\\.)*)\1$/.exec(v)
-    if (str) return str[2]
-    if (!/^\[[\s\S]*\]$/.test(v)) return undefined
-    const items = v.slice(1, -1).split(',').map((x) => x.trim()).filter(Boolean).map(literal)
-    return items.some((x) => x === undefined || Array.isArray(x)) ? undefined : items
-  }
-  for (const m of allMatches(/(?<![\w$.])(?:choices|options)['"]?\s*[:,}]/g, text.slice(a, b))) {
-    const open = enclosing(code, a + m.index, a), close = open < 0 ? -1 : closeOf(code, open)
-    if (code[open] !== '{' || close < 0 || close > b || seen.has(open)) continue
-    seen.add(open)
-    const fields = []
-    for (let i = open + 1; i < close;) { // 맨 바깥 단계의 "이름: 값" 만 모음
-      let end = i
-      while (end < close && code[end] !== ',' && code[end] !== ';') { const c = PAIRS[code[end]] ? closeOf(code, end) : -1; end = c > 0 ? c + 1 : end + 1 }
-      const kv = /^(\s*(['"]?))([\w$]+)\2(?:\s*:\s*([\s\S]*))?$/.exec(text.slice(i, end).replace(/\s+$/, ''))
-      if (kv) fields.push({ name: kv[3], index: i + kv[1].length, value: kv[4] })
-      i = end + 1
-    }
-    const shown = fields.find((x) => /^(?:choices|options)$/.test(x.name))?.value ?? ''
-    const blank = (v) => /^(?:(['"`])\1|\[\s*\])$/.test(v ?? '') || /[[:,]\s*(['"`])\1/.test(v ?? '')
-    if (blank(shown) || fields.some((x) => /^(?:question|prompt|stem|text)$/.test(x.name) && blank(x.value))) continue // 비어 있으면 새 문항 입력 양식
-    const choices = new Set(/^\[/.test(shown) ? allMatches(/(['"`])((?:(?!\1)[^\\]|\\.)+)\1/g, shown).map((x) => x[2]) : [])
-    const keys = fields.map((x) => x.name)
-    for (const x of fields) {
-      if (x.value === undefined) continue
-      const copied = /^(?:q|quiz|question|item)\.(answer|correct|solution|key)$/.exec(x.value)
-      const value = copied ? 0 : literal(x.value)
-      if (value !== undefined && isAnswerField(x.name, value, choices, keys)) out.push({ index: x.index, what: x.name })
-    }
+// 보기와 나란히 값이 적힌 answer: { choices: […], answer: 2 }. answer 만으로는 FAQ 나 학생 답안일 수 있어 보기가 있을 때만 정답으로 봄.
+// correct·solution 도 같고, key 는 식별자로 흔히 쓰이므로 id 가 따로 있고 값이 번호일 때만 봄
+function namedAnswers(f, a, b) {
+  const { code, text } = f, out = []
+  for (const m of allMatches(/(?<![\w$.])(answer|correct|solution|key)(['"]?)\s*:\s*(?=-?\d|['"`\[]|(?:q|quiz|question|item)\.(?:answer|correct|solution|key)\b)/g, text.slice(a, b))) {
+    const s = a + m.index, open = enclosing(code, s, a), close = open < 0 ? -1 : closeOf(code, open)
+    if (code[open] !== '{' || close < 0 || (code[s] === ' ') !== (m[2] !== '')) continue
+    const obj = text.slice(open, close)
+    if (!/[{,\s'"](?:choices|options)['"]?\s*[:,]/.test(obj) || /(['"`])\1/.test(obj)) continue // 빈 문자열이 있으면 새 문항 입력 양식
+    if (m[1] === 'key' && !(/[{,\s'"]id['"]?\s*[:,]/.test(obj) && /^\s*(?:\d|\w+\.key\b)/.test(text.slice(s + m[0].length)))) continue
+    out.push({ index: s, what: m[1] })
   }
   return out
 }
 
+// 이름이 낯선 정답({ choices: […], keyChoiceId: "b" }). 만드는 사람마다 이름이 달라, 값이 보기 중 하나를 가리키는지 봅니다.
+//   value    적힌 값(숫자·문자열·그 목록)
+//   choices  { set: 보기의 id·글, list: 배열로 적혔는가, known: 보기를 읽을 수 있었는가 }
+const NOT_ANSWER = /^(?:students?|learners?|submitted|given|your|my|users?|picked|chosen|selected|default|initial|current|preset|checked|saved|draft|last|prev|previous)$/
+const PLAIN = /^(?:choices|options|id|name|label|title|text|type|kind|category|value|placeholder|question|prompt|stem|q|align|sort|model|theme|recommended|fallback|exclusive|other|min|max|difficulty|points|score|level|unit)$/
+const EXPECTED = /^(?:target|winner|expected|truth)$/
+const nameWords = (name) => name.split(/_|(?=[A-Z])/).filter(Boolean).map((w) => w.toLowerCase())
+const hasAnswerWord = (name) => nameWords(name).some((w) => /^(?:answers?|correct|solutions?|right|key|ans)$/.test(w))
+function isAnswerField(name, value, choices, keys) {
+  const words = nameWords(name), last = words.at(-1)
+  if (PLAIN.test(name) || words.some((w) => NOT_ANSWER.test(w)) || (words.includes('response') && !words.includes('correct'))) return false
+  const named = hasAnswerWord(name), expected = EXPECTED.test(words[0])
+  const list = Array.isArray(value) ? value : [value]
+  if (!list.length || list.some((v) => v === '')) return false
+  const pointing = list.every((v) => choices.set.has(String(v)))
+  const asked = keys.some((k) => /^(?:question|prompt|stem|problem|q)$/.test(k))
+  if (list.every((v) => typeof v === 'string')) {
+    if (!choices.known) return named && words.length > 1 && /^(?:ids?|choices?|options?)$/.test(last)
+    if (!pointing) return false
+    return named || (expected ? asked || keys.includes('text') : asked && keys.some((k) => /^(?:hint|explanation|rationale|points|difficulty)$/.test(k)))
+  }
+  if (!list.every((v) => Number.isInteger(v)) || (choices.known && !choices.list)) return false
+  if (expected) return pointing && (asked || keys.includes('text'))
+  if (!Array.isArray(value) && /^(?:choices|options)$/.test(last)) return false // answerOptions: 4 는 보기 개수
+  if (name === 'key') return keys.includes('id') // key 는 식별자로도 흔히 쓰임
+  return named && name !== 'right' && /^(?:answers?|correct|solutions?|right|ans|key|index|indexes|indices|idx|ids?|no|num|choices?|options?|pos|position)$/.test(last)
+}
+// 여러 뜻으로 쓰이는 이름(answerId 는 학생이 고른 보기일 수도 있음)은 다른 파일에서 찾지 않음
+const isTelling = (name) => /_|[a-z][A-Z]/.test(name) && hasAnswerWord(name) && !/^answers?_?(?:ids?|no|num|key|index|idx|type|text)$/i.test(name)
+
+// [a,b) 안의 문항 데이터에서 정답 필드의 위치와 이름
+function quizAnswers(f, a, b) {
+  const { code, text } = f, out = namedAnswers(f, a, b), seen = new Set()
+  const literal = (from, to) => { // 적힌 값. 뒤에 붙은 as const, satisfies T 등은 무시
+    while (from < to && /\s/.test(text[from])) from++
+    if (code[from] === '[') {
+      const end = closeOf(code, from), items = []
+      if (end < 0 || end >= to) return undefined
+      for (const [x, y] of parts(from + 1, end)) if (text.slice(x, y).trim()) items.push(literal(x, y))
+      return items.some((x) => x === undefined || Array.isArray(x)) ? undefined : items
+    }
+    const m = /^(?:(-?\d+)|(['"`])((?:(?!\2)[^\\]|\\.)*)\2)\s*(?:$|(?:as|satisfies)\b)/.exec(text.slice(from, Math.min(to, from + 2000)))
+    return !m ? undefined : m[1] !== undefined ? Number(m[1]) : m[3]
+  }
+  const parts = (from, to) => { // 맨 바깥 단계의 쉼표로 나눔
+    const list = []
+    for (let i = from, end; i < to; i = end + 1) {
+      for (end = i; end < to && code[end] !== ',' && code[end] !== ';';) { const c = PAIRS[code[end]] ? closeOf(code, end) : -1; end = c > 0 ? c + 1 : end + 1 }
+      list.push([i, Math.min(end, to)])
+    }
+    return list
+  }
+  const fieldsOf = (open, close) => parts(open + 1, close).flatMap(([x, y]) => {
+    const kv = /^(\s*(['"]?))([\w$]+)\2\s*(:|$)/.exec(text.slice(x, Math.min(y, x + 400)).trimEnd())
+    return kv ? [{ name: kv[3], index: x + kv[1].length, from: kv[4] ? x + kv[0].length : -1, to: y }] : []
+  })
+  for (const m of allMatches(/(?<![\w$.])(?:choices|options)['"]?\s*[:,}]/g, text.slice(a, b))) {
+    const open = enclosing(code, a + m.index, a), close = open < 0 ? -1 : closeOf(code, open)
+    if (code[open] !== '{' || close < 0 || close > b || seen.has(open)) continue
+    seen.add(open)
+    const fields = fieldsOf(open, close), keys = fields.map((x) => x.name)
+    const shown = fields.find((x) => /^(?:choices|options)$/.test(x.name) && x.from >= 0)
+    if (fields.some((x) => /^(?:question|prompt|stem|text)$/.test(x.name) && x.from >= 0 && literal(x.from, x.to) === '')) continue // 새 문항 입력 양식
+    const choices = { set: new Set(), list: false, known: false }
+    if (shown) {
+      let at = shown.from
+      while (/\s/.test(text[at])) at++
+      const end = '[{'.includes(code[at]) ? closeOf(code, at) : -1
+      if (end > 0) {
+        Object.assign(choices, { list: code[at] === '[', known: true })
+        const add = (v) => { if (v !== undefined && !Array.isArray(v)) choices.set.add(String(v)) }
+        if (choices.list) {
+          for (const [x, y] of parts(at + 1, end)) {
+            const o = x + text.slice(x, y).search(/\S/)
+            if (code[o] === '{') for (const k of fieldsOf(o, closeOf(code, o))) { if (k.from >= 0 && CHOICE_KEY.test(k.name)) add(literal(k.from, k.to)) }
+            else add(literal(x, y))
+          }
+          if (choices.set.has('') && !/\b(?:image|img|src|url|audio|icon)\b/i.test(text.slice(at, end))) continue
+        } else for (const k of fieldsOf(at, end)) if (k.from >= 0) { const v = literal(k.from, k.to); if (typeof v === 'string') { add(k.name); add(v) } }
+      }
+    }
+    for (const x of fields) {
+      const value = x.from < 0 ? undefined : literal(x.from, x.to)
+      if (value !== undefined && isAnswerField(x.name, value, choices, keys) && !out.some((o) => o.index === x.index)) out.push({ index: x.index, what: x.name })
+    }
+  }
+  return out
+}
+const CHOICE_KEY = /^(?:id|value|key|text|label|content)$/
+
 // JSON 문항 데이터에 정답 필드가 있는가
-function jsonHasAnswer(json) {
+function jsonHasAnswer(raw) {
+  const json = raw.replace(/^\uFEFF/, '')
+  if (new RegExp(`"${ANSWER}"\\s*:`).test(json) || (/"answer"\s*:/.test(json) && /"(?:choices|options)"\s*:/.test(json))) return true
   const walk = (v) => {
     if (Array.isArray(v)) return v.some(walk)
     if (!v || typeof v !== 'object') return false
-    const shown = v.choices ?? v.options, strings = new Set(), keys = Object.keys(v)
-    const gather = (x) => { if (typeof x === 'string') strings.add(x); else if (x && typeof x === 'object') Object.values(x).forEach(gather) }
-    if (Array.isArray(shown)) gather(shown)
-    return keys.some((k) => new RegExp(`^${ANSWER}$`).test(k) || (Array.isArray(shown) && isAnswerField(k, v[k], strings, keys))) || Object.values(v).some(walk)
+    const shown = v.choices ?? v.options, keys = Object.keys(v)
+    if (shown && typeof shown === 'object') {
+      const list = Array.isArray(shown), items = list ? shown.flatMap((x) => (x && typeof x === 'object' ? Object.entries(x).filter(([k]) => CHOICE_KEY.test(k)).map(([, y]) => y) : [x]))
+        : Object.entries(shown).flatMap(([k, x]) => (typeof x === 'string' ? [k, x] : []))
+      const choices = { set: new Set(items.map(String)), list, known: true }
+      if (keys.some((k) => isAnswerField(k, v[k], choices, keys))) return true
+    }
+    return Object.values(v).some(walk)
   }
   try { return walk(JSON.parse(json)) } catch { return false }
 }
