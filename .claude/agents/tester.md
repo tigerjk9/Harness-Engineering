@@ -22,5 +22,5 @@ description: 테스트 전략 수립 및 단위·통합·접근성 테스트 작
 
 ## 출력
 
-- 테스트 파일 작성 완료 후 `npm test -- --passWithNoTests` 실행
+- 테스트 파일 작성 완료 후 `npm test` 실행
 - 커버리지 리포트 요약 제공

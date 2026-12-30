@@ -2,7 +2,7 @@
 
 > 이 루브릭은 EduHarness의 모든 검증 판단 기준입니다.
 > `.claude/skills/verify/SKILL.md`와 `.husky/pre-commit`이 이 기준을 따릅니다.
-> 마지막 업데이트: 2026-04-04
+> 마지막 업데이트: 2026-12-30
 
 ---
 
@@ -21,6 +21,45 @@
 
 ---
 
+## 자동으로 검사하는 항목
+
+`bash .claude/skills/verify/verify.sh`가 아래 17개 규칙을 검사하고, 문제마다 `파일:줄`과 고치는 법을 출력합니다. `--full`은 lint·tsc·test 결과를 HIGH 항목으로 더합니다. 표에 없는 항목은 독립 검토 에이전트와 사람이 확인합니다.
+
+| 규칙 ID | 심각도 | 잡는 것 | 잡지 않는 것 |
+|---------|--------|---------|--------------|
+| `answer-exposure` | 🔴 | API 응답 본문과 서버 액션 반환값에 키나 값으로 실린 정답 필드, 정답 열을 조회한 결과나 정답이 든 데이터 파일을 그대로 응답하는 경우(Prisma 스키마를 읽어 `select` 없는 조회도 포함), 브라우저로 내려가는 코드(`"use client"`와 거기서 import한 파일·JSON), 클라이언트 컴포넌트로 넘기는 prop | 서버 안에서 정답과 비교하거나 채점 함수에 넘기는 코드, `where`·`omit` 조건, 정답을 꺼내 버리는 구조분해, 화면에서 채점 결과를 읽는 코드, 교사·관리자 화면, 타입만 import한 경우 |
+| `hardcoded-secret` | 🔴 | 이름이 key·token·secret·password인 값, 알려진 키 형식(`sk-`·`github_pat_`·JWT 등), DB 접속 주소에 든 비밀번호, `process.env.X \|\| "기본값"`, `NEXT_PUBLIC_`이 붙은 비밀값. `*.config.*` 파일도 검사 | `process.env`, 라벨·경로·저장소 키 이름·CSS 클래스 같은 문자열, `showPassword` 같은 화면 상태 이름, Supabase anon 키, localhost 접속 주소 |
+| `negative-feedback` | 🟡 | "틀렸습니다", "틀렸어!", "오답이에요", "Wrong answer" 등 학생을 위축시키는 문구 | 주석, "저장에 실패했습니다" 같은 시스템 오류, "틀린 답도 괜찮아요" 같은 격려 |
+| `img-alt` | 🟡 | `alt` 없는 `<img>`·`next/image` (태그 단위) | `alt=""`인 장식 이미지 |
+| `quiz-fieldset` | 🟡 | `<fieldset>`·`role="radiogroup"` 없이 나열한 선택지 | 퀴즈와 무관한 목록, 가져다 쓰는 부모 컴포넌트가 묶어 주는 경우 |
+| `feedback-live` | 🟡 | `aria-live`·`role="status"` 없이 화면에 그리는 피드백 | 교사용 목록의 피드백 열, 부모가 `aria-live`로 감싸는 경우 |
+| `quiz-type` | 🟡 | `FORMATIVE`/`SUMMATIVE`(대소문자 무관) 구분이 없는 Quiz 모델·타입 | Quiz 모델이 없는 프로젝트 |
+| `console-log` `ts-any` `long-file` `long-function` `deep-nesting` | 🟢 | 디버그 출력, `any`, 800줄 넘는 파일, 50줄(컴포넌트 120줄) 넘는 함수, 제어문 5단계 중첩 | JSX 들여쓰기, 문자열 속 단어 |
+| `mutation` | 🟢 | state나 인자를 `push`·`sort` 등으로 직접 변경 | 함수 안에서 새로 만든 배열, `router.push()` |
+| `async-boundary` | 🟢 | 오류 처리가 없는 API 라우트·서버 액션·이벤트 핸들러 | 호출자에게 오류를 넘기는 내부 함수 |
+| `progressbar` `grade-audit` `deficit-progress` | 🟢 | 역할 없는 진도바, 감사 기록 없는 성적 변경, "N개 남았습니다" | |
+
+판정에서 `SETUP_REQUIRED`(검사할 코드 없음)와 `ERROR`(검사 실행 실패, 없는 경로 지정)는 합격이 아닙니다.
+
+**검사 범위**: `node_modules`·`__tests__`·`__mocks__`·`generated`와 테스트 파일(`*.test.*`·`*.spec.*`)은 건너뜁니다. `tests`·`test`·`e2e`·`docs`·`public`·`build`·`dist`·`out`·`coverage`는 프로젝트 맨 위(또는 `package.json`이 있는 폴더 바로 아래)에 있을 때만 건너뜁니다. `src/app/test/page.tsx`나 `src/components/test/` 같은 폴더는 검사합니다.
+
+**응답에 `isCorrect`를 넣는 경우**: 제출한 뒤 본인 답안의 채점 결과를 돌려주는 코드도 `answer-exposure`로 잡힙니다. 형성평가의 즉시 피드백처럼 의도한 것이라면 그 줄 위에 이유를 적은 `harness-ignore`를 답니다. 총괄평가에서는 점수와 안내 문구만 보내세요. 화면에서 `result.isCorrect`를 읽는 코드는 잡지 않고, `choice.isCorrect`처럼 선택지가 정답 여부를 들고 있을 때만 잡습니다.
+
+**한계**: 정규식으로 코드 모양을 보는 검사입니다. 다음은 알아보지 못합니다.
+
+- Supabase·Drizzle 등 Prisma가 아닌 조회에서 통째로 가져온 결과
+- `Promise.all`·`$transaction`으로 받은 결과, 선언과 대입이 떨어진 변수(`let q; q = …`)
+- 다른 함수를 거쳐 나가는 정답(`json(shuffle(qs))`, `json(toDTO(q))`)
+- `answer`처럼 뜻이 넓은 이름의 필드
+
+통과했다고 정답 노출이 없다는 뜻은 아니므로 독립 검토(evaluator)가 실제 응답을 확인합니다.
+
+**예외**: 의도한 코드가 걸리면 그 줄이나 바로 윗줄에 `// harness-ignore 규칙ID: 이유`를 적습니다. 이유가 없으면 적용되지 않고, 적용된 예외는 실행할 때마다 출력됩니다.
+
+**기준을 바꿀 때**: 오탐이나 미탐을 발견하면 `.claude/tests/cases.mjs`에 사례를 먼저 추가하고 `verify.mjs`를 고친 뒤 `node --test .claude/tests/verify.test.mjs`로 확인합니다. 기준 변경은 사람이 승인합니다.
+
+---
+
 ## 차원 1 — 기술 검증 (Technical)
 
 코드 품질, 타입 안전성, 테스트 커버리지
@@ -31,9 +70,9 @@
 | 🟡 HIGH | TypeScript 타입 오류 0개 | `npx tsc --noEmit` 결과 |
 | 🟡 HIGH | 테스트 실패 0개 | `npm test` 결과 |
 | 🟢 MEDIUM | 신규 코드 단위 테스트 존재 | 변경된 함수/컴포넌트에 `.test.ts` 파일 확인 |
-| 🟢 MEDIUM | 파일 800줄 이하 | `wc -l src/**/*.ts` |
-| 🟢 MEDIUM | 함수 50줄 이하 | 코드 리뷰 |
-| 🟢 MEDIUM | console.log 없음 (프로덕션) | `grep -r "console.log" src/` |
+| 🟢 MEDIUM | 파일 800줄 이하 | 자동 (`long-file`) |
+| 🟢 MEDIUM | 함수 50줄 이하 (컴포넌트 120줄) | 자동 (`long-function`) |
+| 🟢 MEDIUM | console.log 없음 (프로덕션) | 자동 (`console-log`) |
 
 ---
 
@@ -45,8 +84,8 @@
 
 | 심각도 | 항목 | 측정 방법 |
 |---|---|---|
-| 🔴 CRITICAL | API 응답에 `isCorrect` 미포함 | `grep -r "isCorrect.*true" src/` — 없어야 함 |
-| 🔴 CRITICAL | API 응답에 `correctAnswerId` 미포함 | `grep -r "correctAnswerId" src/` — 없어야 함 |
+| 🔴 CRITICAL | API 응답에 `isCorrect` 미포함 | 자동 (`answer-exposure`) |
+| 🔴 CRITICAL | API 응답에 `correctAnswerId` 미포함 | 자동 (`answer-exposure`) |
 | 🔴 CRITICAL | 채점 로직이 서버에만 존재 | API route 파일에만 채점 코드 확인 |
 | 🟡 HIGH | `quiz.type` 필드 존재 (`FORMATIVE` or `SUMMATIVE`) | DB 스키마 + API 응답 확인 |
 | 🟡 HIGH | 총괄평가 `maxAttempts === 1` | Quiz 설정 확인 |
@@ -78,8 +117,8 @@
 
 | 심각도 | 항목 | 측정 방법 |
 |---|---|---|
-| 🟡 HIGH | "틀렸습니다" 문자열 없음 | `grep -r "틀렸습니다" src/` — 없어야 함 |
-| 🟡 HIGH | "오답입니다" 문자열 없음 | `grep -r "오답입니다" src/` — 없어야 함 |
+| 🟡 HIGH | "틀렸습니다" 문자열 없음 | 자동 (`negative-feedback`) |
+| 🟡 HIGH | "오답입니다" 문자열 없음 | 자동 (`negative-feedback`) |
 | 🟡 HIGH | "실패" 단독 표시 없음 | 오답 피드백 UI 검토 |
 | 🟡 HIGH | 진도 표시가 성장 중심 | "아직 N개 남았습니다" ❌ → "N개 완료!" ✅ |
 | 🟢 MEDIUM | 격려 메시지 사용 | "아직 아니에요", "다시 도전해봐요" 등 |
@@ -95,7 +134,7 @@
 
 | 심각도 | 항목 | 측정 방법 |
 |---|---|---|
-| 🟡 HIGH | 모든 `<img>`에 `alt` 속성 | `grep -r "<img" src/` → `alt` 없는 것 확인 |
+| 🟡 HIGH | 모든 `<img>`에 `alt` 속성 | 자동 (`img-alt`) |
 | 🟡 HIGH | 버튼/링크에 텍스트 또는 `aria-label` | 아이콘 전용 버튼 확인 |
 | 🟡 HIGH | 색상 대비 일반 텍스트 4.5:1 이상 | 디자인 시스템 색상 확인 |
 | 🟡 HIGH | 키보드로 모든 기능 이용 가능 | Tab키 테스트 |
@@ -114,73 +153,13 @@
 
 | 심각도 | 항목 | 측정 방법 |
 |---|---|---|
-| 🔴 CRITICAL | 비밀 정보 하드코딩 없음 | `grep -rE "apiKey|password|secret.*=.*['\"]" src/` |
+| 🔴 CRITICAL | 비밀 정보 하드코딩 없음 | 자동 (`hardcoded-secret`) |
 | 🔴 CRITICAL | 학생 데이터 제3자 전송 코드 없음 | 외부 API 호출 코드 확인 |
 | 🟡 HIGH | 만 14세 미만 보호자 동의 분기 존재 | 회원가입 플로우 확인 |
 | 🟡 HIGH | 불필요한 개인정보 필드 없음 (최소 수집) | DB 스키마 확인 |
 | 🟡 HIGH | 환경 변수로 민감 정보 관리 | `process.env.*` 패턴 확인 |
 | 🟢 MEDIUM | 오류 메시지에 민감 정보 미포함 | catch 블록 오류 메시지 확인 |
 | 🟢 MEDIUM | 학생 ID가 URL에 노출 최소화 | API 라우트 패턴 확인 |
-
----
-
-## 차원 7 — TypeScript any 사용 (MEDIUM)
-
-verify.sh `--self-critique` 또는 기본 실행 시 자동 탐지 (Dim7).
-
-| 심각도 | 항목 | 탐지 패턴 | 기준 |
-|---|---|---|---|
-| 🟢 MEDIUM | `: any` 또는 `as any` 사용 금지 | `grep ": any\b\|as any\b" src/` | 프로덕션 코드에서 0건 |
-
-**예외**: 테스트 파일(`.test.`, `__tests__`), 예시/목(example, mock) 파일은 검사 제외.
-
----
-
-## 차원 8 — async try-catch 누락 (MEDIUM)
-
-verify.sh 기본 실행 시 자동 탐지 (Dim8).
-
-| 심각도 | 항목 | 탐지 패턴 | 기준 |
-|---|---|---|---|
-| 🟢 MEDIUM | async 함수에 try-catch 누락 | async 파일에 `try {` 없음 | async 사용 파일에 try-catch 존재 |
-
-**원칙**: async 함수는 모두 try-catch로 감싸야 함. 오류 메시지에 민감 정보 포함 금지.
-
----
-
-## 차원 9 — 직접 변이 패턴 (MEDIUM)
-
-verify.sh 기본 실행 시 자동 탐지 (Dim9).
-
-| 심각도 | 항목 | 탐지 패턴 | 기준 |
-|---|---|---|---|
-| 🟢 MEDIUM | `.push(` `.splice(` `.pop()` `.shift()` `.unshift(` `.reverse()` `.sort(` | 배열 직접 변이 메서드 사용 | 0건 (spread 연산자로 대체) |
-
-**원칙**: 불변성(immutability) — 원본 배열/객체를 직접 수정하지 않고 새 객체 생성.
-
----
-
-## 차원 10 — 함수 길이 초과 (MEDIUM)
-
-verify.sh 기본 실행 시 자동 탐지 (Dim10).
-
-| 심각도 | 항목 | 탐지 패턴 | 기준 |
-|---|---|---|---|
-| 🟢 MEDIUM | 함수 50줄 초과 | awk 연속 비공백 라인 > 50 heuristic | 모든 함수 50줄 이하 |
-
-**기준**: 연속 비공백 라인 블록이 50줄을 초과하면 함수 분리 권고.
-
----
-
-## 차원 11 — 중첩 깊이 초과 (MEDIUM)
-
-verify.sh 기본 실행 시 자동 탐지 (Dim11).
-
-| 심각도 | 항목 | 탐지 패턴 | 기준 |
-|---|---|---|---|
-| 🟢 MEDIUM | 중첩 4단계 초과 | 10개 이상 연속 선행 공백(2-space indent 기준 5단계) | 중첩 4단계 이하 |
-
-**원칙**: 깊은 중첩은 가독성과 테스트 용이성을 저해함. Early return 패턴이나 함수 추출로 해결.
 
 ---
 

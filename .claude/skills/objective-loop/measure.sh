@@ -17,15 +17,21 @@ BASELINE_FILE=".objective-baseline"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 # verify.sh 실행하여 현재 점수 획득
-RAW=$(bash "$SCRIPT_DIR/../verify/verify.sh" 2>/dev/null)
+RAW=$(bash "$SCRIPT_DIR/../verify/verify.sh" --quiet 2>/dev/null | tail -1)
 SCORE=$(echo "$RAW" | grep -oE 'SCORE=[0-9]+' | cut -d= -f2)
 VERDICT=$(echo "$RAW" | grep -oE 'VERDICT=[A-Z_]+' | cut -d= -f2)  # SETUP_REQUIRED 처럼 _ 포함 값
 C_FAIL=$(echo "$RAW" | grep -oE 'CRITICAL_FAIL=[0-9]+' | cut -d= -f2)
 HIGH=$(echo "$RAW" | grep -oE 'HIGH=[0-9]+/[0-9]+' | cut -d= -f2)
 MED=$(echo "$RAW" | grep -oE 'MEDIUM=[0-9]+/[0-9]+' | cut -d= -f2)
 
-[ -z "$SCORE" ]   && SCORE=0
-[ -z "$VERDICT" ] && VERDICT=UNKNOWN
+# 측정할 수 없는 상태를 0점으로 기록하면 다음 delta 가 부풀려지므로 중단
+case "$VERDICT" in
+  APPROVED|CONDITIONAL|REJECTED) ;;
+  *) echo "  ❌ 측정할 수 없습니다 (VERDICT=${VERDICT:-없음}). 확인: bash .claude/skills/verify/verify.sh" >&2; exit 1 ;;
+esac
+if [ "$MODE" != "baseline" ] && ! grep -qE '^[0-9]+$' "$BASELINE_FILE" 2>/dev/null; then
+  echo "  ❌ 기준점이 없습니다. 먼저: bash .claude/skills/objective-loop/measure.sh baseline \"시작\"" >&2; exit 1
+fi
 
 # 로그 파일 초기화 (없을 때만)
 if [ ! -f "$LOG" ]; then
@@ -54,7 +60,7 @@ if [ "$MODE" = "baseline" ]; then
 
 else
   # ── 현재 측정 + delta 계산 ─────────────────────────────────────
-  BASELINE=$(cat "$BASELINE_FILE" 2>/dev/null || echo "0")
+  BASELINE=$(cat "$BASELINE_FILE")
   DELTA=$((SCORE - BASELINE))
   [ $DELTA -ge 0 ] && SIGN="+" || SIGN=""
 

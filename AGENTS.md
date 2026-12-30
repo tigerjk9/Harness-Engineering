@@ -59,7 +59,7 @@
 > AI는 자신이 만든 결과물을 칭찬하는 경향이 있습니다. Reviewer 역할로 전환해도 방금 내가 작성한 코드라면 같은 편향이 작동합니다.
 > **칭찬은 하지 마세요. 결함을 찾는 것이 유일한 목적입니다.**
 > 🟢 "잘 된 점" 항목은 실질적 결함이 0개일 때만 작성합니다. 결함이 있으면 생략합니다.
-> 가능하면 `/edu-harness` verify 단계처럼 별도 컨텍스트(새 호출)에서 검토하세요.
+> 역할 이름만 바꿔서는 같은 대화의 편향이 남습니다. `.claude/agents/`의 서브에이전트를 Agent 도구로 불러 별도 컨텍스트에서 검토하세요.
 
 **검토 기준**: 보안(OWASP Top 10) / 접근성(WCAG 2.1 AA) / 성능 / 코드 품질(가독성·단일 책임)
 
@@ -97,11 +97,11 @@
 
 **Generator-Evaluator 공유 파일 통신 패턴**:
 ```
-Generator 완료 → _workspace/03_coder_implementation.md (변경 파일 목록 기록)
+계획 승인      → _workspace/contract.md (완료 조건)
                               ↓
-Evaluator 읽기 → 목록에서 각 파일 독립 검토 + verify.sh 실행
+Evaluator      → contract.md + git diff 만 보고 조건별 실행 증거 확인 (구현 의도 설명은 받지 않음)
                               ↓
-Evaluator 결과 → _workspace/evaluator_report.md (PASS/FAIL + 근거)
+Evaluator 결과 → PASS/FAIL + 근거를 메인 세션에 반환
 ```
 
 **검증 기준**: verify.sh VERDICT + 스프린트 계약의 각 조건 체크리스트 대조
@@ -197,9 +197,9 @@ UI 컴포넌트  ↔  테스트 파일
 ```
 1. [Planner]           계획 수립 → 사용자 승인
            ↓
-2. [Coder / Generator] 구현 (테스트 포함) → _workspace/03_coder_implementation.md
+2. [Coder / Generator] 구현 (테스트 포함)
            ↓
-3. [Evaluator]         독립 컨텍스트에서 검증 → _workspace/evaluator_report.md
+3. [Evaluator]         독립 컨텍스트에서 검증 (Agent 도구로 호출)
            ↓ (FAIL이면 2번으로 복귀)
 4. [Pedagogy Reviewer] 교육학적 적절성 검토
            ↓

@@ -14,12 +14,12 @@ description: 구현된 기능의 교육학적 적절성 검토 전담. 읽기 �
 검토 전 반드시 `docs/education-principles.md`를 읽고, 아래 파일 쌍을 동시에 열어 shape을 교차 확인합니다:
 
 ```
-API route  (src/api/**)  ↔  프론트 훅 (src/hooks/**)
+API 라우트 (app/api/**/route.ts)  ↔  그 응답을 쓰는 화면·훅
 DB 스키마  (prisma/schema.prisma)  ↔  API 비즈니스 로직
 UI 컴포넌트  ↔  테스트 파일
 ```
 
-> 이 에이전트에는 Write/Edit 도구가 없습니다(읽기 전용). 검토 결과는 아래 출력 형식으로 반환하고, `_workspace/04_pedagogy_review.md` 저장은 호출한 메인 세션이 맡습니다.
+> 이 에이전트에는 Write/Edit 도구가 없습니다(읽기 전용). 검토 결과는 아래 형식으로 반환하고, 항목마다 파일:줄을 적습니다.
 
 ## 검토 기준
 

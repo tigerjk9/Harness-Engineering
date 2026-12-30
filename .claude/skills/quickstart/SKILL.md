@@ -1,144 +1,50 @@
 ---
 name: quickstart
 description: >
-  EduHarness 첫 실행 진입점. "quickstart", "시작", "처음 시작", "어떻게 시작", "setup", "init",
-  "get started", "how do I start", "처음 써요", "clone 했어", "방금 받았어"가 포함된 요청에서
-  반드시 이 스킬을 사용합니다. 환경 점검 → CLAUDE.md 초기화 → 첫 검증까지 one-shot으로 처리합니다.
-  다른 스킬을 먼저 고를 필요 없습니다. 항상 여기서 시작하세요.
+  EduHarness 템플릿을 처음 받았을 때 한 번 실행하는 초기 설정. 환경 점검, 앱 생성, CLAUDE.md 채우기, 첫 검증.
+  "/quickstart", "방금 clone 했어", "처음인데 어떻게 시작해", "how do I get started" 같은 요청에 사용한다.
 ---
 
-# /quickstart
+# quickstart — 처음 시작하기
 
-> EduHarness 하나뿐인 시작점.
-> 복잡한 스킬 선택 불필요 — 이 스킬이 알아서 분기합니다.
-
----
-
-## Step 1 — 환경 점검
+## 1. 환경 점검
 
 ```bash
-bash .claude/hooks/system-check.sh --brief
+bash .claude/hooks/system-check.sh
 ```
 
-- Node v18+, npm, git, bash 확인
-- 경고가 있으면 사용자에게 보여주고 계속 진행 (중단하지 않음)
-- 오류(Node 없음 등)만 중단
+❌가 있으면 해결 방법을 알려 주고 멈춘다. ⚠️는 계속한다.
 
----
+## 2. 질문 (한 번에)
 
-## Step 2 — 프로젝트 상태 감지
+- 프로젝트 이름
+- 교육 앱인가?
+- (`package.json`이 없으면) Next.js 앱을 지금 만들까? 인터넷에서 패키지를 내려받고 몇 분 걸린다고 알린다.
 
-`package.json`과 `src/` 존재 여부로 자동 분기합니다.
+이미 답이 있거나 `CLAUDE.md`가 채워져 있으면 묻지 않는다.
 
-| 상태 | 분기 |
-|------|------|
-| `package.json` 없음 + `src/` 없음 | → **신규 템플릿** (Step 3으로) |
-| `package.json` 있음 또는 `src/` 있음 | → **기존 프로젝트** (Step 6으로) |
-
----
-
-## Step 3 — 2개 질문 (신규 템플릿만)
-
-```
-Q1. 프로젝트 이름은? (예: EduQuiz Mini, LearnTrack Pro)
-    What's your project name? (e.g. EduQuiz Mini, LearnTrack Pro)
-
-Q2. 교육 앱인가요? Y/N
-    Is this an education app? Y/N
-    Y → CLAUDE.md 교육 도메인 섹션 유지
-    N → CLAUDE.md에서 교육 도메인 섹션 전체 제거
-```
-
-질문은 이것으로 끝입니다. 기술 스택, 명령어, 배포 환경은 아래에서 자동 처리합니다.
-
----
-
-## Step 4 — CLAUDE.md 자동 채움 (신규 템플릿만)
-
-답변과 파일 감지 결과로 플레이스홀더를 교체합니다.
-
-| 플레이스홀더 | 처리 방식 |
-|---|---|
-| `[YOUR_PROJECT_NAME]` | Q1 답변 |
-| `[YOUR_DEV_COMMAND]` | `package.json` scripts.dev 감지, 없으면 lazy-fill |
-| `[YOUR_TEST_COMMAND]` | `package.json` scripts.test 감지 |
-| `[YOUR_LINT_COMMAND]` | `package.json` scripts.lint 감지 |
-| `[YOUR_TYPECHECK_COMMAND]` | `package.json` scripts.typecheck 감지 |
-| `[YOUR_BUILD_COMMAND]` | `package.json` scripts.build 감지 |
-| 교육 도메인 섹션 | Q2=N이면 전체 제거 |
-| 대상 사용자, 핵심 기능, 배포 환경 | `# lazy-fill` 주석으로 표시 (커밋 허용) |
-
-`architecture.md`도 프로젝트명과 감지된 스택으로 업데이트합니다.
-
----
-
-## Step 5 — Next.js 프로젝트 안내 (package.json 없을 때만)
-
-`package.json`이 없으면 사용자에게 안내합니다:
-
-```
-📦 아직 Next.js 프로젝트가 없습니다.
-다음 명령어로 생성하세요:
-
-  npx create-next-app@latest . --typescript --tailwind --app
-
-생성 후 다시 /quickstart를 실행하거나, 바로 /edu-harness로 기능 개발을 시작하세요.
-```
-
-안내만 하고 직접 실행하지 않습니다 (사용자 선택권 보장).
-
----
-
-## Step 6 — 첫 검증
+## 3. 앱 만들기 (동의했을 때만)
 
 ```bash
-bash .claude/skills/verify/verify.sh
+bash .claude/hooks/scaffold-next.sh [영문-소문자-이름]
 ```
 
-결과를 그대로 출력합니다.
+`npx create-next-app .`은 이 폴더에서 실패하므로 쓰지 않는다. 이 스크립트는 하네스 파일을 덮어쓰지 않고, 커밋 전 검증(husky)까지 켠다. 한글 이름이면 영문 소문자 이름을 정해서 쓴다.
 
----
+## 4. 문서 채우기
 
-## Step 7 — 결과 보고
+- `CLAUDE.md`: `[YOUR_PROJECT_NAME]`, `package.json`의 scripts에 있는 명령어. 없는 명령 줄은 지운다.
+- `architecture.md`: 이름, 실제로 설치된 기술 스택, 날짜.
+- 대상 사용자·핵심 기능·배포 환경은 사용자가 말한 것만 쓰고, 모르면 `미정`으로 둔다. 지어내지 않는다.
+- 교육 앱이 아니면 `CLAUDE.md`의 "교육 도메인 특수 규칙" 섹션을 지운다.
 
-VERDICT에 따라 다른 안내를 합니다.
+## 5. 첫 검증과 안내
 
-### SETUP_REQUIRED
-```
-✅ 하네스 초기화 완료!
-
-채워진 항목: [N]개
-지연 채움 예정: [N]개 (첫 /edu-harness 실행 시 자동 추론)
-
-다음 단계:
-1. Next.js 프로젝트 생성 (위 Step 5 참고)
-2. git commit -m "harness: [프로젝트명] 초기 하네스 설정"
-3. /edu-harness [만들 기능]을 만들어줘
+```bash
+bash .claude/skills/verify/verify.sh --full
 ```
 
-### APPROVED / CONDITIONAL
-```
-✅ 하네스 준비 완료! VERDICT=[결과]
+결과를 그대로 보여 주고, 문제가 있으면 무엇인지 설명한다. 마지막에 다음 할 일을 안내한다.
 
-바로 개발을 시작할 수 있습니다:
-→ /edu-harness [만들 기능]을 만들어줘
-```
-
-### REJECTED
-```
-⚠️ 검증 실패 항목이 있습니다. VERDICT=REJECTED
-
-실패 항목:
-[CRITICAL_FAIL, HIGH 미통과 항목 나열]
-
-먼저 이 항목을 수정하거나, /edu-harness로 기능 개발을 진행하면서 함께 수정할 수 있습니다.
-```
-
----
-
-## 참고
-
-- 더 세밀한 초기화가 필요하면: `/edu-harness-init`
-- 기능 개발 시작: `/edu-harness [기능명]을 만들어줘`
-- 검증만 다시 실행: `bash .claude/skills/verify/verify.sh`
-- 전체 상태 확인: `bash .claude/hooks/harness-health.sh`
+1. `git add -A && git commit -m "harness: [이름] 초기 설정"` (사용자가 원하면 대신 실행)
+2. `/edu-harness [만들고 싶은 기능]`

@@ -216,6 +216,7 @@ PostgreSQL (또는 [YOUR_DATABASE])
 
 다음 변경 시 **반드시 사용자 승인 요청**:
 
+- `.claude/skills/verify/`, `docs/verification-rubric.md` 변경 (검증 기준)
 - `prisma/schema.prisma` 변경 (데이터베이스 스키마)
 - `src/lib/auth.ts` 변경 (인증 로직)
 - `src/app/api/` 새 엔드포인트 추가

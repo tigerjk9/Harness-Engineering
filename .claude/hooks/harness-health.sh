@@ -6,6 +6,8 @@
 # 사용법:
 #   bash .claude/hooks/harness-health.sh
 
+cd "$(dirname "$0")/../.." || exit 1
+
 echo ""
 echo "🩺 EduHarness Health Dashboard"
 echo "================================"
@@ -13,7 +15,7 @@ echo "================================"
 # ── 1. verify.sh 현재 점수 ────────────────────────────────────────
 echo ""
 echo "📊 VERIFY"
-VERIFY_OUT=$(bash .claude/skills/verify/verify.sh 2>/dev/null)
+VERIFY_OUT=$(bash .claude/skills/verify/verify.sh --quiet 2>/dev/null | tail -1)
 SCORE=$(echo "$VERIFY_OUT" | grep -oE 'SCORE=[0-9]+' | cut -d= -f2)
 VERDICT=$(echo "$VERIFY_OUT" | grep -oE 'VERDICT=[A-Z_]+' | cut -d= -f2)
 HIGH=$(echo "$VERIFY_OUT" | grep -oE 'HIGH=[0-9]+/[0-9]+' | cut -d= -f2)
@@ -27,7 +29,7 @@ case "$VERDICT" in
   *)           VERDICT_ICON="❓" ;;
 esac
 echo "  $VERDICT_ICON VERDICT=$VERDICT  SCORE=$SCORE  HIGH=$HIGH  MEDIUM=$MEDIUM"
-[ "$VERDICT" = "SETUP_REQUIRED" ] && echo "     → 초기 설정 필요: package.json이 아직 없습니다 (빈 템플릿 상태 — 평가 대상 아님)"
+[ "$VERDICT" = "SETUP_REQUIRED" ] && echo "     → 검사할 코드 파일이 없습니다 (평가 대상 아님)"
 
 # ── 2. system-check.sh 요약 ───────────────────────────────────────
 echo ""
@@ -38,13 +40,7 @@ echo "  $SC_OUT"
 # ── 3. checkpoint 상태 ────────────────────────────────────────────
 echo ""
 echo "💾 CHECKPOINT"
-if [ -f ".harness-checkpoint" ]; then
-  CHECKPOINT_COUNT=$(wc -l < .harness-checkpoint 2>/dev/null | tr -d ' ')
-  LAST_CP=$(tail -1 .harness-checkpoint 2>/dev/null | cut -d'|' -f3- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
-  echo "  ✅ 체크포인트 ${CHECKPOINT_COUNT}개 저장됨  |  마지막: ${LAST_CP:-없음}"
-else
-  echo "  ℹ️  체크포인트 없음 (.harness-checkpoint 미존재)"
-fi
+bash .claude/hooks/harness-checkpoint.sh list | head -3
 
 # ── 4. execution-loop 상태 ────────────────────────────────────────
 echo ""

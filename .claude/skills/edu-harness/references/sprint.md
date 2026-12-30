@@ -2,7 +2,6 @@
 
 ## 왜 필요한가?
 
-Anthropic $9 vs $200 연구: 완료의 의미를 사전에 합의한 팀이 압도적으로 높은 품질을 달성했다.
 "완료"가 모호하면 AI는 작동하지 않는 기능도 완료로 선언한다.
 
 ## 계약 작성 원칙
@@ -20,7 +19,7 @@ Anthropic $9 vs $200 연구: 완료의 의미를 사전에 합의한 팀이 압�
 비완료 조건 (이번 스프린트 범위 밖):
 - [다음 스프린트로 미루는 항목]
 
-Pedagogy Reviewer + verify.sh는 위 조건만으로 채점합니다.
+evaluator 에이전트가 위 조건을 하나씩 확인합니다.
 ```
 
 ## 좋은 조건 vs 나쁜 조건
@@ -35,5 +34,5 @@ Pedagogy Reviewer + verify.sh는 위 조건만으로 채점합니다.
 ## 저장 위치
 
 ```
-_workspace/01_planner_sprint_contract.md
+_workspace/contract.md
 ```

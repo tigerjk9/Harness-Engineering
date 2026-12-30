@@ -1,5 +1,7 @@
 # 차원 1-2: 기술 검증 + 평가 무결성
 
+> `verify.sh`가 이미 자동으로 잡는 항목이 많습니다. 아래 grep은 스크립트가 보지 못하는 부분을 직접 살필 때 쓰는 보조 명령이고, 코드가 `src/` 밖에 있으면 경로를 바꿔 실행하세요.
+
 ## 양쪽 동시 읽기 원칙 (필수 — revfactory QA 패턴)
 
 가장 흔한 버그는 "API route와 프론트 훅의 shape 불일치"다.
@@ -30,7 +32,7 @@ npm run lint 2>&1 | tail -5
 npx tsc --noEmit 2>&1 | tail -10
 
 # 테스트
-npm test -- --passWithNoTests 2>&1 | tail -10
+npm test 2>&1 | tail -10
 ```
 
 체크리스트:

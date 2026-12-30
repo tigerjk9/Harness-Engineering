@@ -16,13 +16,13 @@ Generator가 자신의 출력을 검토하면 자화자찬 편향이 작동합�
 
 ## 검증 절차
 
-1. `_workspace/03_coder_implementation.md` 읽기 (변경 파일 목록)
-2. 각 변경 파일 독립 검토
-3. `bash .claude/skills/verify/verify.sh` 실행
-4. 스프린트 계약 조건 체크리스트 대조
-5. `_workspace/evaluator_report.md` 작성
+1. `_workspace/contract.md`에서 완료 조건을 읽는다. 없으면 호출한 쪽이 준 조건을 쓴다
+2. `git status --short`와 `git diff`로 실제 변경을 확인한다
+3. `bash .claude/skills/verify/verify.sh --full`을 실행한다
+4. 조건마다 실행 증거를 만든다. 테스트가 있으면 그 테스트가 조건을 정말 검사하는지도 읽는다
+5. 확인할 방법이 없는 조건은 통과가 아니라 "확인 불가"로 적는다
 
-> 이 에이전트에는 Write/Edit 도구가 없습니다(읽기 전용). Bash는 verify.sh·테스트 실행에만 쓰고, 리포트는 아래 형식으로 반환합니다. `_workspace/evaluator_report.md` 저장은 호출한 메인 세션이 맡습니다.
+> 이 에이전트에는 Write/Edit 도구가 없습니다(읽기 전용). Bash는 verify.sh·테스트 실행에만 쓰고, 리포트는 아래 형식으로 반환합니다.
 
 ## 출력 형식
 

@@ -4,11 +4,8 @@
 
 # 환경 변수 (절대 커밋하지 말 것!)
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-.env*.local
+.env.*
+!.env.example
 
 # 의존성
 node_modules/
@@ -81,6 +78,8 @@ docs/.pdca-snapshots/
 
 # 하네스 로컬 상태 파일 (체크포인트 메타데이터 / execution-loop 진행 상태)
 .harness-checkpoint
+.claude/.harness-state.json
+_workspace/
 .execution-loop-state
 
 # OMC PRD 파일 (로컬 작업 전용 — 커밋 불필요)

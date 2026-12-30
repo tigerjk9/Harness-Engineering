@@ -12,7 +12,7 @@
 코드 검토 전 반드시 파일 쌍을 동시에 열어 교차 확인:
 
 ```
-□ API route (src/api/quiz/[id]/route.ts)
+□ API 라우트 (예: app/api/quiz/[id]/route.ts)
   + 프론트 훅 (src/hooks/useQuiz.ts)
   → 응답 shape이 일치하는가? isCorrect 포함됐는가?
 

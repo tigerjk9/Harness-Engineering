@@ -1,239 +1,36 @@
 #!/usr/bin/env sh
-# EduHarness Foundation — pre-commit 자동 검증 훅
-# 커밋 전에 자동으로 실행됩니다.
-#
-# 검증 차원: 기술(1-3) + 교육 도메인(4-6)
-# 상세 루브릭: docs/verification-rubric.md
-# Husky 설치: npm install --save-dev husky && npx husky init
-#   ⚠️ husky init은 이 파일을 'npm test' 한 줄로 덮어씁니다 → 직후 복원: git checkout -- .husky/pre-commit
-#
-# 마지막 수정: 2026-03-29
+# EduHarness pre-commit — 커밋 전에 verify --full (정적 검사 + lint + tsc + test) 을 돌립니다.
+# REJECTED 면 커밋을 막습니다. 켜는 법: npm install --save-dev husky && npx husky
+# ⚠️ `npx husky init` 은 이 파일을 덮어씁니다. 덮어썼다면: git checkout -- .husky/pre-commit
 
-echo ""
-echo "🔍 EduHarness 사전 검증 시작..."
-echo "================================"
-echo "  [UNIVERSAL] 체크 1-3: 범용 코드 품질"
-echo "  [EDU-DOMAIN] 체크 4-6: 교육 도메인 전용"
-echo ""
-
-# ────────────────────────────────────────
-# [UNIVERSAL] 1. ESLint — 코드 품질 검사
-# ────────────────────────────────────────
-if [ -f "package.json" ] && grep -q '"lint"' package.json; then
+block() {
   echo ""
-  echo "📋 [1/3] ESLint 검사 중..."
-  if ! npm run lint; then
-    echo ""
-    echo "❌ ESLint 오류가 발견됐습니다."
-    echo "   'npm run lint' 명령어로 오류를 확인하고 수정 후 다시 커밋하세요."
-    echo ""
-    exit 1
-  fi
-  echo "✅ ESLint 통과"
-else
-  echo "⏭️  [1/3] ESLint 건너뜀 (설정 없음)"
-fi
+  echo "❌ 커밋을 막았습니다. 위 항목을 고친 뒤 다시 커밋하세요. (자동 수정: /execution-loop)"
+  exit 1
+}
 
-# ────────────────────────────────────────
-# [UNIVERSAL] 2. TypeScript 타입 체크
-# ────────────────────────────────────────
-if [ -f "tsconfig.json" ]; then
-  echo ""
-  echo "🔷 [2/3] TypeScript 타입 검사 중..."
-  if ! npx tsc --noEmit; then
-    echo ""
-    echo "❌ TypeScript 타입 오류가 발견됐습니다."
-    echo "   'npx tsc --noEmit' 명령어로 오류를 확인하고 수정 후 다시 커밋하세요."
-    echo ""
-    exit 1
-  fi
-  echo "✅ TypeScript 타입 체크 통과"
-else
-  echo "⏭️  [2/3] TypeScript 검사 건너뜀 (tsconfig.json 없음)"
-fi
+bash .claude/skills/verify/verify.sh --full --strict || block
 
-# ────────────────────────────────────────
-# [UNIVERSAL] 3. 테스트 실행
-# ────────────────────────────────────────
-if [ -f "package.json" ] && grep -q '"test"' package.json; then
-  echo ""
-  echo "🧪 [3/3] 테스트 실행 중..."
-  # --passWithNoTests: 테스트 파일이 없어도 통과 (빈 프로젝트 허용)
-  # 한 번만 실행하고, 실패 시에만 출력 표시
-  if ! TEST_OUTPUT=$(npm test -- --passWithNoTests 2>&1); then
-    echo "$TEST_OUTPUT"
-    echo ""
-    echo "❌ 테스트가 실패했습니다."
-    echo "   실패한 테스트를 수정하거나 'git commit --no-verify'로 우회할 수 있습니다."
-    echo "   (단, 우회는 긴급 상황에만 사용하세요)"
-    echo ""
-    exit 1
-  fi
-  echo "✅ 테스트 통과"
-else
-  echo "⏭️  [3/3] 테스트 건너뜀 (설정 없음)"
-fi
-
-# ────────────────────────────────────────
-# [EDU-DOMAIN] 4. 평가 무결성 검사 — CRITICAL
-# ⚠️ 교육 앱이 아니라면 이 체크(4-6)를 삭제하세요
-#    총괄평가 API에 정답 정보 노출 방지
-#    위반 시: 학생이 DevTools로 정답을 볼 수 있어 평가 신뢰도 파괴
-# ────────────────────────────────────────
-if [ -d "src" ]; then
-  echo ""
-  echo "🎓 [4/6] 평가 무결성: 정답 노출 검사..."
-
-  INTEGRITY_VIOLATION=$(find src -type f \( -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.jsx" \) \
-    -exec grep -l "isCorrect.*:.*true\|\"isCorrect\".*true\|correctAnswerId" {} + 2>/dev/null \
-    | grep -v "\.test\.\|__tests__\|\.spec\." | head -5)
-
-  if [ -n "$INTEGRITY_VIOLATION" ]; then
-    echo ""
-    echo "❌ [CRITICAL] 평가 무결성 위반 감지!"
-    echo ""
-    echo "   다음 파일에서 정답 정보('isCorrect', 'correctAnswerId')가 발견됐습니다:"
-    echo "$INTEGRITY_VIOLATION" | sed 's/^/   - /'
-    echo ""
-    echo "   총괄평가(SUMMATIVE)에서 정답은 절대 프론트엔드에 노출하면 안 됩니다."
-    echo "   채점은 서버에서만 수행하고, API 응답에 정답 정보를 제거하세요."
-    echo "   참조: CLAUDE.md 규칙 3 — 평가 무결성 / docs/verification-rubric.md 차원 2"
-    echo ""
-    exit 1
-  fi
-  echo "✅ 평가 무결성 통과"
-else
-  echo "⏭️  [4/6] 평가 무결성 건너뜀 (src/ 없음)"
-fi
-
-# ────────────────────────────────────────
-# [UNIVERSAL] 5. 보안: 하드코딩 비밀 정보 검사 — CRITICAL
-#    API 키, 비밀번호, 토큰이 코드에 직접 포함되면 git 이력에 영구 저장
-# ────────────────────────────────────────
-if [ -d "src" ]; then
-  echo ""
-  echo "🔐 [5/6] 보안: 하드코딩 비밀 정보 검사..."
-
-  SECRET_VIOLATION=$(find src -type f \( -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.jsx" \) \
-    -exec grep -lE "(apiKey|api_key|password|secret|token)[[:space:]]*=[[:space:]]*['\"][^'\"\$\{]{8,}" {} + 2>/dev/null \
-    | grep -v "\.test\.\|__tests__\|example\|sample\|placeholder\|mock" | head -5)
-
-  if [ -n "$SECRET_VIOLATION" ]; then
-    echo ""
-    echo "❌ [CRITICAL] 비밀 정보 하드코딩 가능성 감지!"
-    echo ""
-    echo "   다음 파일에 API 키/비밀번호/토큰이 직접 포함된 것 같습니다:"
-    echo "$SECRET_VIOLATION" | sed 's/^/   - /'
-    echo ""
-    echo "   비밀 정보는 반드시 환경 변수(.env)에만 저장하세요:"
-    echo "   const apiKey = process.env.API_KEY  ← 올바른 방법"
-    echo "   참조: CLAUDE.md '비밀 정보' 섹션 / docs/verification-rubric.md 차원 5"
-    echo ""
-    exit 1
-  fi
-  echo "✅ 비밀 정보 보안 통과"
-else
-  echo "⏭️  [5/6] 보안 검사 건너뜀 (src/ 없음)"
-fi
-
-# ────────────────────────────────────────
-# [EDU-DOMAIN] 6. 심리 안전: 부정적 피드백 메시지 검사 — WARNING
-#    학습 의욕을 저하시키는 표현 감지 (커밋 차단 아님, 경고만)
-# ────────────────────────────────────────
-if [ -d "src" ]; then
-  echo ""
-  echo "💬 [6/6] 심리 안전: 피드백 메시지 검사..."
-
-  NEGATIVE_MSG=$(find src -type f \( -name "*.ts" -o -name "*.tsx" \) \
-    -exec grep -l "틀렸습니다\|오답입니다\|실패했습니다\|틀린 것 같\|맞지 않았\|정답이 아니\|오류입니다\|Wrong answer\|Incorrect answer\|You failed\|That.s wrong\|Sorry.*wrong\|Unfortunately.*wrong" {} + 2>/dev/null \
-    | grep -v "\.test\.\|__tests__\|\.spec\." | head -5)
-
-  if [ -n "$NEGATIVE_MSG" ]; then
-    echo ""
-    echo "⚠️  [HIGH] 부정적 피드백 메시지 발견 — PR 전 수정 권장 (커밋 허용)"
-    echo ""
-    echo "   다음 파일에서 학습 의욕을 저하시킬 수 있는 표현이 발견됐습니다:"
-    echo "$NEGATIVE_MSG" | sed 's/^/   - /'
-    echo ""
-    echo "   권장 변경:"
-    echo "   '틀렸습니다'      →  '아직 아니에요. 다시 생각해볼까요?'"
-    echo "   '오답입니다'      →  '이번엔 맞지 않았어요. 힌트를 볼까요?'"
-    echo "   '실패했습니다'    →  '다시 도전해봐요!'"
-    echo ""
-    echo "   참조: docs/education-principles.md 섹션 4 / docs/verification-rubric.md 차원 3"
-    echo ""
+# 스테이징하지 않은 변경이 있으면 작업 폴더와 커밋될 내용이 다릅니다. 커밋될 내용(인덱스)도 따로 검사합니다.
+if ! git diff --quiet; then
+  SNAP="$(git rev-parse --git-dir)/harness-precommit.$$"
+  ENGINE="$(pwd)/.claude/skills/verify/verify.sh"
+  if git checkout-index -a --prefix="$SNAP/" 2>/dev/null; then
+    (cd "$SNAP" && bash "$ENGINE" --strict)
+    STATUS=$?
+    rm -rf "$SNAP"
+    if [ "$STATUS" -ne 0 ]; then
+      echo "   ↑ 스테이징한 내용 기준입니다. 고친 파일을 git add 했는지 확인하세요."
+      block
+    fi
   else
-    echo "✅ 심리 안전 메시지 통과"
-  fi
-else
-  echo "⏭️  [6/6] 메시지 검사 건너뜀 (src/ 없음)"
-fi
-
-# ────────────────────────────────────────
-# [NEW] 7. verify.sh quick mode (패키지 프로젝트 있을 때)
-# ────────────────────────────────────────
-if [ -f "package.json" ] && [ -f "tsconfig.json" ]; then
-  echo ""
-  echo "📊 [7/9] EduHarness verify (quick mode)..."
-  VERIFY_RESULT=$(bash .claude/skills/verify/verify.sh 2>/dev/null | tail -1)
-  VERDICT=$(echo "$VERIFY_RESULT" | grep -oE 'VERDICT=[A-Z_]+' | cut -d= -f2)
-  echo "  결과: $VERIFY_RESULT"
-  if [ "$VERDICT" = "REJECTED" ]; then
-    echo ""
-    echo "❌ Harness VERDICT=REJECTED — 커밋 차단"
-    echo ""
-    echo "   결과 줄 읽는 법:"
-    echo "   - CRITICAL_FAIL이 1 이상 → 정답 노출(isCorrect·correctAnswerId) 또는 하드코딩 비밀값"
-    echo "   - HIGH=통과/전체 가 같지 않음 → 아래 HIGH 검사 중 하나 이상 미통과"
-    echo "     부정적 피드백 문구 · <img> alt · 퀴즈 컴포넌트 <fieldset> · 피드백 영역 aria-live · quiz.type(FORMATIVE/SUMMATIVE)"
-    echo "   검사별 기준: docs/verification-rubric.md, .claude/skills/verify/verify.sh 의 Dimension 주석"
-    echo "   다시 확인: bash .claude/skills/verify/verify.sh"
-    echo ""
-    echo "   수정 후 재시도: /execution-loop 실패 항목을 수정해줘"
-    echo ""
-    exit 1
-  fi
-  [ "$VERDICT" = "CONDITIONAL" ] && echo "  ⚠️  CONDITIONAL — 기술 부채 등록 후 진행 (커밋 허용)"
-else
-  echo "⏭️  [7/9] verify (quick mode) 건너뜀 (package.json 또는 tsconfig.json 없음)"
-fi
-
-# ────────────────────────────────────────
-# [UNIVERSAL] 8. 파일 크기 검사 — 800줄 초과 경고
-#    과도하게 큰 파일은 가독성·유지보수성 저하
-# ────────────────────────────────────────
-if [ -d "src" ]; then
-  LARGE_FILES=$(find src -type f \( -name "*.ts" -o -name "*.tsx" \) -exec wc -l {} + 2>/dev/null \
-    | awk '$1 > 800 { sub(/^ *[0-9]+ /, ""); print }' | grep -v "^total$" | head -3)
-  if [ -n "$LARGE_FILES" ]; then
-    echo ""
-    echo "⚠️  [MEDIUM] 800줄 초과 파일 발견 (분리를 권장합니다):"
-    echo "$LARGE_FILES" | sed 's/^/   - /'
-    echo ""
-    echo "   하나의 파일이 너무 크면 유지보수가 어렵습니다."
-    echo "   기능별로 파일을 분리하는 것을 권장합니다. (커밋 차단은 아님)"
-    echo ""
+    rm -rf "$SNAP"
+    echo "⚠️  스테이징한 내용을 따로 꺼내지 못해 작업 폴더 기준으로만 검사했습니다."
   fi
 fi
 
-# ────────────────────────────────────────
-# [NEW] 9. HARNESS_CHANGELOG 자동 업데이트
-# ────────────────────────────────────────
-if git diff --cached --name-only 2>/dev/null | grep -q "CLAUDE\.md$"; then
-  echo ""
-  echo "📝 CLAUDE.md 변경 감지 → HARNESS_CHANGELOG 업데이트..."
-  # 실패해도 커밋은 막지 않음 — 경고만 표시 (sh -e 에서도 중단되지 않도록 if 로 감쌈)
-  if ! bash .claude/hooks/harness-evolve.sh 2>/dev/null; then
-    echo "⚠️  HARNESS_CHANGELOG 자동 기록 실패 — 커밋은 계속합니다 (수동 확인: bash .claude/hooks/harness-evolve.sh)"
-  fi
-  git add HARNESS_CHANGELOG.md 2>/dev/null || true
+# CLAUDE.md 규칙이 바뀌면 HARNESS_CHANGELOG.md 에 기록 (실패해도 커밋은 계속)
+if git diff --cached --name-only | grep -qx "CLAUDE.md"; then
+  if bash .claude/hooks/harness-evolve.sh; then git add HARNESS_CHANGELOG.md 2>/dev/null || true
+  else echo "⚠️  HARNESS_CHANGELOG 자동 기록 실패 — 커밋은 계속합니다"; fi
 fi
-
-# ────────────────────────────────────────
-# 완료
-# ────────────────────────────────────────
-echo ""
-echo "================================"
-echo "✅ 모든 검증 통과! 커밋을 진행합니다."
-echo "   상세 검증이 필요하다면: bash .claude/skills/verify/verify.sh --full"
-echo ""

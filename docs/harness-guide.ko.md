@@ -131,26 +131,9 @@ APPROVED가 될 때까지 반복해줘.
 
 `.husky/pre-commit` 파일은 커밋 전에 자동으로 실행됩니다.
 
-### 기본 설정 활성화
+### 켜는 법
 
-`package.json`이 있는 프로젝트 루트에서 실행합니다.
-
-```bash
-# 1. Husky 설치
-npm install --save-dev husky
-
-# 2. EduHarness 버전 pre-commit 백업 (husky init이 이 파일을 'npm test' 한 줄로 덮어쓰므로 반드시 init 전에)
-cp .husky/pre-commit .husky/pre-commit.bak
-
-# 3. Husky 초기화 (git 훅 경로를 .husky로 연결하고 package.json에 "prepare": "husky" 추가)
-npx husky init
-
-# 4. 백업해 둔 EduHarness 버전으로 되돌리기
-mv .husky/pre-commit.bak .husky/pre-commit
-# 이미 커밋된 상태라면 git checkout -- .husky/pre-commit 으로도 복원됩니다
-```
-
-init을 쓰지 않고 연결만 해도 됩니다 (pre-commit 파일을 덮어쓰지 않음):
+`/quickstart`로 앱을 만들었다면 이미 켜져 있습니다. 기존 프로젝트에 하네스를 넣었다면 프로젝트 루트에서:
 
 ```bash
 npm install --save-dev husky
@@ -158,23 +141,13 @@ npm pkg set scripts.prepare=husky
 npx husky
 ```
 
+`npx husky init`은 `.husky/pre-commit`을 `npm test` 한 줄로 덮어씁니다. 실행했다면 `git checkout -- .husky/pre-commit`으로 되돌리세요.
+
+훅은 `verify.sh --full --strict`를 돌려 REJECTED일 때 커밋을 막습니다. 일부만 스테이징했다면 실제로 커밋될 내용도 따로 꺼내 정적 검사를 한 번 더 합니다.
+
 ### 커스터마이징
 
-자신의 프로젝트에 맞게 수정하세요:
-
-```bash
-# .husky/pre-commit 예시
-
-# ESLint가 없으면 이 블록 삭제
-if [ -f "package.json" ] && grep -q '"lint"' package.json; then
-  npm run lint
-fi
-
-# TypeScript가 없으면 이 블록 삭제
-if [ -f "tsconfig.json" ]; then
-  npx tsc --noEmit
-fi
-```
+검사 내용은 `.husky/pre-commit`이 아니라 `.claude/skills/verify/verify.mjs`의 규칙에서 정합니다. 고치는 순서는 `docs/verification-rubric.md`의 "기준을 바꿀 때"를 따르세요.
 
 ---
 
@@ -246,7 +219,7 @@ AGENTS.md에 추가:
 - `.claude/settings.json` — 자동화 훅
 - `.husky/pre-commit` — 자동 품질 검사
 
-**clone 직후 이 계층은 건드리지 마세요.** 교육 도메인 규칙이 이미 내장되어 있습니다.
+**clone 직후 이 계층은 건드리지 마세요.** 교육 도메인 규칙이 이미 내장되어 있습니다. 검증 기준(`.claude/skills/verify/`)은 Claude가 고치려 할 때 먼저 묻도록 설정돼 있습니다.
 
 ### 애플리케이션 하네스 (Application Harness)
 

@@ -80,7 +80,7 @@
 | `.claude/skills/verify/SKILL.md` | 6차원 체크리스트 검증 (내부 스킬) | 검증 |
 | `.claude/skills/verify/verify.sh` | 코드베이스 점수화 스크립트 — SCORE + VERDICT 출력 | 검증 |
 | `.claude/skills/README.md` | 스킬 카탈로그 | 레포 하네스 |
-| `.claude/settings.json` | 훅 등록 — PostToolUse(Bash 실행 후 verify, REJECTED일 때만 Claude에 알림) + UserPromptSubmit(상태 요약). 실행 스크립트: `.claude/hooks/harness-hook.sh` | 검증 |
+| `.claude/settings.json` | 훅 등록 — SessionStart(상태 요약) + PostToolUse(고친 파일의 문제를 파일:줄로 알림) + Stop(CRITICAL·HIGH가 남으면 한 번 되돌림). 실행 스크립트: `.claude/hooks/harness-hook.mjs` | 검증 |
 | `.husky/pre-commit` | [UNIVERSAL] ESLint+TypeScript+테스트 / [EDU-DOMAIN] 평가무결성+심리안전 | 검증 |
 
 ### 문서
