@@ -6,7 +6,7 @@
 //
 // 문제가 없으면 아무것도 출력하지 않습니다. 훅 자체의 오류는 작업을 막지 않습니다.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { analyze, formatFindings, score } from '../skills/verify/verify.mjs'
@@ -17,6 +17,8 @@ const git = (...args) => {
   const r = spawnSync('git', ['-c', 'core.quotepath=off', ...args], { cwd: ROOT, encoding: 'utf8' })
   return r.status === 0 ? r.stdout : ''
 }
+// 링크를 거친 경로(macOS 의 /var → /private/var, 윈도의 정션)를 실제 경로로 맞춤
+const real = (p) => { try { return realpathSync.native(p) } catch { return p } }
 const read = (p) => { try { return readFileSync(path.join(ROOT, p), 'utf8') } catch { return '' } }
 const blocking = (r) => ({ ...r, findings: r.findings.filter((x) => x.sev !== 'MEDIUM') })
 const say = (event, additionalContext) => console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext } }))
@@ -46,7 +48,7 @@ function session() {
 function edit(input) {
   const file = input.tool_input?.file_path
   if (!file) return
-  const rel = path.relative(ROOT, path.resolve(input.cwd ?? ROOT, file))
+  const rel = path.relative(real(ROOT), real(path.resolve(input.cwd ?? ROOT, file)))
   if (rel.startsWith('..') || path.isAbsolute(rel) || !/\.([mc]?[jt]sx?|prisma)$/.test(rel)) return
   const r = blocking(analyze(ROOT, { files: [rel] }))
   if (r.findings.length) say('PostToolUse', `[EduHarness] 방금 고친 파일에서 문제를 찾았습니다. 이어서 고치세요.\n${formatFindings(r)}`)
@@ -71,9 +73,20 @@ function stop(input) {
   }))
 }
 
+// 표준 입력을 끝까지 읽습니다. readFileSync(0) 은 macOS 에서 데이터가 아직 오지 않았을 때 EAGAIN 으로 실패해
+// 입력을 통째로 놓치므로 쓰지 않습니다. 입력을 닫아 주지 않는 실행기에 대비해 3초 뒤에는 읽은 데까지만 씁니다.
+function readInput() {
+  if (process.stdin.isTTY) return Promise.resolve('')
+  return new Promise((done) => {
+    let raw = ''
+    const finish = () => { clearTimeout(timer); process.stdin.destroy(); done(raw) }
+    const timer = setTimeout(finish, 3000)
+    process.stdin.setEncoding('utf8').on('data', (d) => { raw += d }).on('end', finish).on('error', finish)
+  })
+}
+
 try {
-  let raw = ''
-  if (!process.stdin.isTTY) try { raw = readFileSync(0, 'utf8') } catch { /* 입력 없음 */ }
+  const raw = await readInput()
   const input = raw.trim() ? JSON.parse(raw) : {}
   const run = { session, edit, stop }[process.argv[2]]
   if (run && existsSync(ROOT)) run(input)

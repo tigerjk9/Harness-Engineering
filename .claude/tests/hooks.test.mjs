@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, describe, test } from 'node:test'
@@ -39,6 +39,14 @@ test('edit 훅: 고친 파일의 문제만 파일:줄로 알린다', async () =>
   assert.match(JSON.parse(await r.hook('edit', { tool_input: { file_path: path.join(r.root, 'src/bad.ts') } })).hookSpecificOutput.additionalContext, /src\/bad\.ts:1/)
   assert.equal(await r.hook('edit', { tool_input: { file_path: path.join(r.root, 'src/ok.ts') } }), '')
   assert.equal(await r.hook('edit', { tool_input: { file_path: path.join(r.root, 'README.md') } }), '')
+})
+
+test('edit 훅: 링크를 거친 경로로 받은 파일도 알아본다', async () => {
+  const r = await repo()
+  r.write('src/bad.ts', BAD)
+  const link = `${r.root} link`
+  symlinkSync(r.root, link, 'junction')
+  assert.match(await r.hook('edit', { cwd: link, tool_input: { file_path: path.join(link, 'src/bad.ts') } }), /src\/bad\.ts:1/)
 })
 
 test('stop 훅: 바뀐 파일의 문제로 한 번만 막는다', async () => {
