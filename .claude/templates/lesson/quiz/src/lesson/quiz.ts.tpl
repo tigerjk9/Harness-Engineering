@@ -11,7 +11,8 @@ export type Question = {
   hint: string;
   explanation: string;
 };
-export type Quiz = { type: "FORMATIVE" | "SUMMATIVE"; questions: Question[] };
+/** shuffleQuestions: false 라고 적었을 때만 적힌 순서대로 냅니다. 적지 않으면 학생마다 섞습니다. */
+export type Quiz = { type: "FORMATIVE" | "SUMMATIVE"; shuffleQuestions?: boolean; questions: Question[] };
 /** 학생 화면으로 보내는 문제. 정답, 힌트, 설명이 없습니다. 실수로 문제를 통째로 넘기면 타입 검사에서 걸립니다. */
 export type PublicQuestion = { id: string; prompt: string; choices: Choice[]; correctChoiceId?: never; hint?: never; explanation?: never };
 

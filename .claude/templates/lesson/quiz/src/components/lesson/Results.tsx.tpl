@@ -33,7 +33,7 @@ export function Results({ summary }: { summary: Summary }) {
       </section>
       <section className="card">
         <h2 className="card__title">문제별로 보기</h2>
-        <p className="card__help">막대가 짧은 문제는 다시 짚어 주면 좋아요.</p>
+        <p className="card__help">막대가 짧은 문제는 다시 짚어 주면 좋아요. 학생마다 문제 순서가 다를 수 있으니, 번호 대신 문제 내용으로 말해 주세요.</p>
         <ol className="bars">
           {summary.questions.map((question, index) => <QuestionRow key={question.id} question={question} index={index} />)}
         </ol>

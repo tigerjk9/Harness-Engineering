@@ -273,6 +273,40 @@ test('틀: 학생 화면으로 보내는 문제 타입은 정답·힌트·설명
   for (const field of ['correctChoiceId', 'hint', 'explanation']) assert.match(type, new RegExp(`${field}\\?: never`))
 })
 
+test('틀: 문제 순서는 학생마다 다르고 같은 학생에게는 늘 같다', async () => {
+  // 타입 표시만 걷어 내면 그대로 도는 파일이라, 틀에 든 코드를 그대로 불러 확인한다
+  const source = readFileSync(path.join(TEMPLATES, 'quiz/src/lesson/order.ts.tpl'), 'utf8')
+    .replace('<T extends { id: string }>', '').replace(/: (?:string|number|T\[\])(?=[,) ])/g, '')
+  const { orderFor } = await import(`data:text/javascript;charset=utf-8,${encodeURIComponent(source)}`)
+  const written = ['q1', 'q2', 'q3', 'q4'].map((id) => ({ id }))
+  const ids = (list) => list.map((question) => question.id).join(' ')
+  const students = Array.from({ length: 2400 }, (_, index) => `student-${index}`)
+
+  const count = new Map()
+  for (const student of students) {
+    const order = orderFor(written, student)
+    assert.deepEqual(order, orderFor(written, student), '같은 학생에게는 같은 순서')
+    assert.equal(ids(order.toSorted((a, b) => a.id.localeCompare(b.id))), 'q1 q2 q3 q4', '빠지거나 겹치는 문제가 없다')
+    count.set(ids(order), (count.get(ids(order)) ?? 0) + 1)
+    // 문제를 하나 빼도 나머지의 앞뒤는 그대로다
+    assert.equal(ids(orderFor(written.slice(0, 3), student)), ids(order.filter((question) => question.id !== 'q4')))
+  }
+  assert.equal(ids(written), 'q1 q2 q3 q4', '받은 목록을 바꾸지 않는다')
+  assert.equal(count.size, 24, '네 문제로 만들 수 있는 순서가 모두 나온다')
+  for (const [order, times] of count) assert.ok(times > 50 && times < 150, `${order}: ${times}번 (고르게 나오면 100번 안팎)`)
+})
+
+test('틀: 학생 화면은 학생 번호로 순서를 정하고, 내용 파일에서 끌 수 있다', () => {
+  const page = readFileSync(path.join(TEMPLATES, 'quiz/src/app/page.tsx.tpl'), 'utf8')
+  const player = readFileSync(path.join(TEMPLATES, 'quiz/src/components/lesson/QuizPlayer.tsx.tpl'), 'utf8')
+  assert.match(page, /shuffle=\{quiz\.shuffleQuestions !== false\}/)
+  assert.match(player, /shuffle && student \? orderFor\(written, student\) : written/)
+  assert.match(player, /setStudent\(studentId\(\)\)/)
+  assert.match(player, /onReady=\{start\}/)
+  assert.equal(player.match(/\bwritten\b/g).length, 3, '적힌 순서의 목록은 순서를 정할 때만 쓴다. 화면과 채점은 정한 순서를 쓴다')
+  assert.match(readFileSync(path.join(TEMPLATES, 'quiz/src/lesson/content.ts.tpl'), 'utf8'), /^ {2}shuffleQuestions: true,$/m)
+})
+
 test('틀: 응답 파일은 없을 때만 빈 것으로 보고, 요청은 크기를 확인한 뒤에 읽는다', () => {
   const store = readFileSync(path.join(TEMPLATES, 'base/src/lesson/store.ts.tpl'), 'utf8')
   assert.match(store, /=== "ENOENT"\) return \[\]/)

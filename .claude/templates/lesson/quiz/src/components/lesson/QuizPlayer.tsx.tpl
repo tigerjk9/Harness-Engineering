@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrivalTitle } from "@/components/lesson/ArrivalTitle";
 import { NicknameForm } from "@/components/lesson/NicknameForm";
 import { Sprout } from "@/components/lesson/Sprout";
+import { orderFor } from "@/lesson/order";
 import type { PublicQuestion } from "@/lesson/quiz";
 import { nextStudent, postJson, studentId } from "@/lesson/student";
 
@@ -102,13 +103,21 @@ function QuestionCard({ question, picked, feedback, busy, isLast, onPick, onChec
   );
 }
 
-export function QuizPlayer({ questions }: { questions: PublicQuestion[] }) {
+export function QuizPlayer({ questions: written, shuffle }: { questions: PublicQuestion[]; shuffle: boolean }) {
+  const [student, setStudent] = useState("");
+  const questions = shuffle && student ? orderFor(written, student) : written;
   const [nickname, setNickname] = useState("");
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState("");
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [busy, setBusy] = useState(false);
   const [handedOver, setHandedOver] = useState(false);
+
+  // 학생 번호는 이 기기에만 있으므로, 별명을 받고 시작할 때 순서를 정합니다.
+  function start(name: string) {
+    setStudent(studentId());
+    setNickname(name);
+  }
 
   async function check() {
     setBusy(true);
@@ -127,7 +136,7 @@ export function QuizPlayer({ questions }: { questions: PublicQuestion[] }) {
     setFeedback(null);
   }
 
-  if (!nickname) return <NicknameForm onReady={setNickname} startLabel="퀴즈 시작하기" arrive={handedOver} />;
+  if (!nickname) return <NicknameForm onReady={start} startLabel="퀴즈 시작하기" arrive={handedOver} />;
   // 한 기기를 돌려 쓸 때: 다음 친구는 다른 학생으로 세고, 별명부터 다시 받습니다.
   function handOver() {
     nextStudent();
