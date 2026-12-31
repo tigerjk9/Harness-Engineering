@@ -650,7 +650,21 @@ function taintedVars(f, ctx, allowed = () => false, whole = () => false) {
     if (imp.typeOnly || !imp.target || imp.target.rel.endsWith('.prisma')) continue
     for (const name of answerExports(imp.target)) if (new RegExp(`(?<![\\w$])${esc(name)}(?![\\w$])`).test(imp.clause)) out.push({ name, lo: 0, hi: code.length })
   }
-  for (const m of declarations(code)) {
+  // 선언과, 목록에 모으는 자리(results.push({ id, isCorrect }))를 적힌 순서대로 봄
+  const declared = declarations(code), added = new Set()
+  const pushes = allMatches(/(?<![\w$.])([A-Za-z_$][\w$]*)(?:[?!]?\.[\w$]+)*\s*[?!]?\.(?:push|unshift)\s*\(/g, code).map((m) => ({ push: true, name: m[1], index: m.index, start: m.index + m[0].length }))
+  for (const m of [...declared, ...pushes].sort((x, y) => x.index - y.index)) {
+    if (m.push) {
+      const end = closeOf(code, m.start - 1)
+      const from = declared.filter((d) => d.name === m.name && d.index < m.index).map((d) => scope(d.index)).filter(([lo, hi]) => lo <= m.index && hi >= m.index).pop()
+      if (!(end > m.start) || !from) continue
+      const all = leaks(f, m.start, end, out, schema), denied = all.filter((x) => !allowed(x)), found = denied.length ? denied : all
+      if (!found.length) continue
+      const names = found.some((x) => x.raw || whole(x)) ? undefined : [...new Set(found.flatMap((x) => x.names ?? [x.what]))]
+      const key = [m.name, ...from, !denied.length, names].join('|')
+      if (!added.has(key)) { added.add(key); out.push({ revealed: !denied.length, name: m.name, lo: from[0], hi: from[1], names }) }
+      continue
+    }
     const start = m.start, end = exprEnd(code, start), [lo, hi] = scope(m.index)
     const q = schema.models.size ? /^[\w$.]*\.(\w+)\.find(?:Unique|First|Many)(?:OrThrow)?\s*\(/.exec(code.slice(start, start + 120)) : null
     const open = q ? start + q[0].length - 1 : -1, close = q ? closeOf(code, open) : -1
@@ -691,7 +705,7 @@ const GRADER = /^(?:grade|score)(?:Quiz|Answers?|Submissions?|Questions?|Attempt
 const WHOLE = /^(?:next\w*|prev\w*|rest|data|upcoming|following|current|.*(?:quiz|quizzes|questions?|items?|problems?|cards?|decks?|exercises?|tasks?|sections?|rows?|records?|entry|entit(?:y|ies)))$/i // 문항이 통째로 들었을 이름
 // 목록처럼 s 로 끝나도 함께 보내도 되는 필드
 const PLURAL_OK = /^(?:choices|options|tags|hints|points|seconds|minutes|hours|days|attempts|stats|progress|\w*(?:ss|us|is)|(?:is|has)[A-Z]\w*|\w+(?:Ids|Points|Seconds|Minutes|Attempts))$/
-const TEXTUAL = /message|feedback|hint|label|(?<!con)text|explanation|encourag|praise|percent|score|(?<!ac)count|total|title|format|calculate|compute|progress|remaining|left|streak|level|badge|rank|uuid|average/i
+const TEXTUAL = /message|feedback|hint|label|(?<!con)text|explanation|encourag|praise|percent|score|(?<!ac)count|total|title|format|calculate|compute|progress|remaining|left|streak|level|badge|rank|uuid|average|(?<!gene|ope|ite)rate|ratio(?!n)/i
 const DB_WRITE = /^(?:create|insert|update|upsert|delete|execute|\$)/
 
 // 괄호 밖의 연산자로 [a, b) 를 나눔
@@ -771,7 +785,9 @@ function bindings(f) {
   }
   for (const m of allMatches(/(?<![\w$.])([A-Za-z_$][\w$]*)(?:[?!]?\.[\w$]+)*[?!]?\.(?:push|unshift)\s*\(/g, code)) {
     const start = m.index + m[0].length, end = closeOf(code, start - 1)
-    if (end > start) put(m[1], { kind: 'assign', member: true, push: true, lo: -1, hi: code.length, at: m.index, start, end })
+    if (!(end > start)) continue
+    const own = (out.get(m[1]) ?? []).filter((b) => b.kind !== 'assign' && b.lo < m.index && b.hi >= m.index).sort((x, y) => y.lo - x.lo)[0] // 같은 이름을 쓰는 다른 함수와 섞지 않음
+    put(m[1], { kind: 'assign', member: true, push: true, lo: own?.lo ?? -1, hi: own?.hi ?? code.length, at: m.index, start, end })
   }
   for (const imp of f.imports) for (const name of imp.clause.match(/[A-Za-z_$][\w$]*/g) ?? []) put(name, { kind: 'import', lo: -1, hi: code.length })
   return (f.binds = out)
@@ -1100,10 +1116,13 @@ function formativeReveal(f, actions, schema) {
     }
   }
   const exact = new RegExp(`^${f.answerNames}$`), used = new Map()
+  // 이 파일이 보기마다 든 정답 여부를 읽는가: chosen.isCorrect · ({ isCorrect }) => …
+  const marked = /[?!]?\.(?:isCorrect|is_correct)(?![\w$])|\{[^{}]*(?<![\w$])(?:isCorrect|is_correct)(?![\w$])[^{}]*\}\s*(?::[^()=]*)?\)\s*=>/.test(code)
   // 함께 보내도 되는 필드 이름인가. 목록(s 로 끝남)이거나, 이 파일에서 그 안의 정답을 꺼내 쓰는 이름이면 문항으로 봄
   const fieldOk = (name) => {
     if (exact.test(name)) return true
     if (WHOLE.test(name) || schema?.rels.has(name) || (/s$/i.test(name) && !PLURAL_OK.test(name))) return false
+    if (/^(?:choices|options)$/.test(name) && marked) return false
     if (!used.has(name)) used.set(name, new RegExp(`(?<![\\w$])${esc(name)}[?!]?(?:\\[[^\\]]*\\]|\\.(?:at|find)\\s*\\([^()]*\\))?[?!]?\\.${f.answerNames}(?![\\w$])`
       + `|(?<![\\w$])${esc(name)}[?!]?\\.\\w+\\s*\\(\\s*\\(?\\s*([\\w$]+)\\s*\\)?\\s*=>[^;\\n]*?(?<![\\w$.])\\1[?!]?\\.${f.answerNames}(?![\\w$])`).test(code))
     return !used.get(name)
@@ -1156,7 +1175,7 @@ function formativeReveal(f, actions, schema) {
       if (prop) { // 필드 하나를 꺼내면 이름으로 판단
         const open = i + prop[0].length + /^\s*/.exec(code.slice(i + prop[0].length, b))[0].length
         if (code[open] !== '(') { last = prop[1]; dotted = true; ok = ok && fieldOk(last) ? true : null; i += prop[0].length; continue }
-        const close = closeOf(code, open), before = ok ?? (local() || (dotted && /^(?:choices|options|tags|hints)$/.test(last)))
+        const close = closeOf(code, open), before = ok ?? (local() || (dotted && /^(?:choices|options|tags|hints)$/.test(last) && fieldOk(last)))
         if (close < 0) return false
         if (/^(?:map|flatMap|\$transaction)$/.test(prop[1])) ok = safeCallback(open, close)
         else if (/^(?:filter|slice|sort|toSorted|reverse|toReversed|at|find|concat|flat|get)$/.test(prop[1])) ok = before
@@ -1235,7 +1254,7 @@ function readsResult(f, s, e) {
   }
   const submitInit = (raw, i, depth = 0) => {
     const init = raw.trim().replace(/\s+as\s+[\w$.<>[\]| ]+$/, '').replace(/^\(([\s\S]*)\)$/, '$1')
-    if (/\/(?:start|begin|next|questions?|quiz(?:zes)?|load)\/?['"`?]/.test(init)) return false // 문제를 받아 오는 요청
+    if (/\/(?:start|begin|next|questions?|quiz(?:zes)?|load)\/?['"`?]|\/(?:start|begin)\//.test(init)) return false // 문제를 받아 오는 요청
     return /\bmethod\s*:\s*['"](?:POST|PUT|PATCH)['"]|^(?:await\s+)?(?:submit|grade|check)\w*\s*\(|^(?:React\.)?use(?:ActionState|FormState)\s*\(\s*(?:submit|grade|check)\w*|^useMutation\s*\([\s\S]*\b(?:submit|grade|check)[A-Z]\w*/.test(init)
       || fromSubmit(/^(?:await\s+)?([\w$]+)[?!]?\.json\s*\(\s*\)$/.exec(init)?.[1], i, depth + 1)
   }
@@ -1358,9 +1377,8 @@ function checkAnswerExposure(f, ctx, hit) {
   const seen = new Set()
   const report = (list, where) => {
     for (const x of list) {
-      if (seen.has(x.index)) continue
+      if (seen.has(x.index) || allowed(x)) continue
       seen.add(x.index)
-      if (allowed(x)) continue
       hit('answer-exposure', f, x.index, x.tainted ? `정답이 든 ${x.what} 를 그대로 ${where}` : `${where}에 ${x.what}`)
     }
   }
@@ -1538,6 +1556,8 @@ export function analyze(root, { paths = [], files: only = null, selfCritique = f
     }
     findings.push(item)
   }
+  // 일부 경로만 검사해도 스키마는 프로젝트 것을 씀
+  if (paths.length) ctx.schema = prismaSchema(collect(root, []).filter((rel) => rel.endsWith('.prisma')).map((rel) => load(root, rel)))
   // 서버가 제출 뒤에 공개하는 이름을 먼저 모음. 일부 경로만 검사할 때도 프로젝트 전체에서 찾음
   Object.assign(ctx, { revealed: new Set(), reveals: [] })
   if (files.some((f) => ctx.client.has(f))) {
