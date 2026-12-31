@@ -691,7 +691,7 @@ const GRADER = /^(?:grade|score)(?:Quiz|Answers?|Submissions?|Questions?|Attempt
 const WHOLE = /^(?:next\w*|prev\w*|rest|data|upcoming|following|current|.*(?:quiz|quizzes|questions?|items?|problems?|cards?|decks?|exercises?|tasks?|sections?|rows?|records?|entry|entit(?:y|ies)))$/i // 문항이 통째로 들었을 이름
 // 목록처럼 s 로 끝나도 함께 보내도 되는 필드
 const PLURAL_OK = /^(?:choices|options|tags|hints|points|seconds|minutes|hours|days|attempts|stats|progress|\w*(?:ss|us|is)|(?:is|has)[A-Z]\w*|\w+(?:Ids|Points|Seconds|Minutes|Attempts))$/
-const TEXTUAL = /message|feedback|hint|label|text|explanation|encourag|praise|percent|score|count|total|title|format|calculate|compute|progress|remaining|left|streak|level|badge|rank|uuid|rate|ratio|average/i
+const TEXTUAL = /message|feedback|hint|label|(?<!con)text|explanation|encourag|praise|percent|score|(?<!ac)count|total|title|format|calculate|compute|progress|remaining|left|streak|level|badge|rank|uuid|average/i
 const DB_WRITE = /^(?:create|insert|update|upsert|delete|execute|\$)/
 
 // 괄호 밖의 연산자로 [a, b) 를 나눔
@@ -769,11 +769,15 @@ function bindings(f) {
     const close = closeOf(code, code.indexOf('(', m.index))
     if (close > 0) put(m[1], { kind: 'assign', member: true, merge: true, lo: -1, hi: code.length, at: m.index, start: m.index + m[0].length, end: close })
   }
+  for (const m of allMatches(/(?<![\w$.])([A-Za-z_$][\w$]*)(?:[?!]?\.[\w$]+)*[?!]?\.(?:push|unshift)\s*\(/g, code)) {
+    const start = m.index + m[0].length, end = closeOf(code, start - 1)
+    if (end > start) put(m[1], { kind: 'assign', member: true, push: true, lo: -1, hi: code.length, at: m.index, start, end })
+  }
   for (const imp of f.imports) for (const name of imp.clause.match(/[A-Za-z_$][\w$]*/g) ?? []) put(name, { kind: 'import', lo: -1, hi: code.length })
   return (f.binds = out)
 }
 
-function formativeReveal(f, actions) {
+function formativeReveal(f, actions, schema) {
   const { code, text } = f
   if (!/formative/i.test(text)) return { at: () => false, whole: () => false }
   const visible = (name, i) => (bindings(f).get(name) ?? []).filter((b) => b.lo < i && b.hi >= i)
@@ -859,6 +863,7 @@ function formativeReveal(f, actions) {
   const tracing = new Set(), traced = new Map()
   const submitted = (name, i) => visible(name, i).some((b) => came(b))
   const came = (b) => {
+    if (b.push) return false
     if (traced.has(b)) return traced.get(b)
     if (tracing.has(b)) return false
     tracing.add(b)
@@ -872,15 +877,17 @@ function formativeReveal(f, actions) {
     return hit
   }
   // 학생이 보낸 값으로만 이루어진 이름. 서버 값과 섞인 이름은 제외
-  const owning = new Set()
+  const owning = new Set(), owned = new Map()
   const own = (name, i) => {
     const list = visible(name, i).filter((b) => !(b.kind === 'assign' && b.member))
     return list.length > 0 && list.every((b) => {
       if (!came(b) || owning.has(b)) return false
       if (b.start === undefined) return true
+      if (owned.has(b)) return owned.get(b)
       owning.add(b)
       const ok = roots(b.start, b.end).every((r) => { const from = visible(r.name, r.at); return !from.length || from.every((x) => x.kind === 'import' || (x.lo >= b.start && x.hi <= b.end)) || own(r.name, r.at) })
       owning.delete(b)
+      owned.set(b, ok)
       return ok
     })
   }
@@ -1096,17 +1103,18 @@ function formativeReveal(f, actions) {
   // 함께 보내도 되는 필드 이름인가. 목록(s 로 끝남)이거나, 이 파일에서 그 안의 정답을 꺼내 쓰는 이름이면 문항으로 봄
   const fieldOk = (name) => {
     if (exact.test(name)) return true
-    if (WHOLE.test(name) || (/s$/i.test(name) && !PLURAL_OK.test(name))) return false
-    if (!used.has(name)) used.set(name, new RegExp(`(?<![\\w$])${esc(name)}[?!]?(?:\\[[^\\]]*\\]|\\.(?:at|find)\\s*\\([^()]*\\))?[?!]?\\.${f.answerNames}(?![\\w$])`).test(code))
+    if (WHOLE.test(name) || schema?.rels.has(name) || (/s$/i.test(name) && !PLURAL_OK.test(name))) return false
+    if (!used.has(name)) used.set(name, new RegExp(`(?<![\\w$])${esc(name)}[?!]?(?:\\[[^\\]]*\\]|\\.(?:at|find)\\s*\\([^()]*\\))?[?!]?\\.${f.answerNames}(?![\\w$])`
+      + `|(?<![\\w$])${esc(name)}[?!]?\\.\\w+\\s*\\(\\s*\\(?\\s*([\\w$]+)\\s*\\)?\\s*=>[^;\\n]*?(?<![\\w$.])\\1[?!]?\\.${f.answerNames}(?![\\w$])`).test(code))
     return !used.get(name)
   }
   const rested = (b, name) => new RegExp(`\\.\\.\\.\\s*${esc(name)}(?![\\w$])`).test(code.slice(b.at, closeOf(code, b.at)))
   const picked = (b, name) => { // const { id, prompt } = q · ({ id, prompt }) => …
     const pattern = code.slice(b.at, closeOf(code, b.at)), source = new RegExp(`([\\w$]+)\\s*:\\s*${esc(name)}(?![\\w$])`).exec(pattern)?.[1] ?? name
-    return code[b.at] === '{' && !rested(b, name) && fieldOk(source) && fieldOk(name)
+    return code[b.at] === '{' && !rested(b, name) && !new RegExp(`\\[[^\\]]*(?<![\\w$])${esc(name)}(?![\\w$])`).test(pattern) && fieldOk(source) && fieldOk(name)
   }
   const safeBinding = (b, name, i) => {
-    if (b.member) return b.start !== undefined && splitAt(code, b.start, b.end, ',').every(([x, y]) => safe(x, y)) // payload.next = … · Object.assign(payload, …)
+    if (b.member) return b.start !== undefined && splitAt(code, b.start, b.end, ',').every(([x, y]) => safePart(x, y, false)) // payload.next = … · Object.assign(payload, …)
     if (b.kind === 'import') return /^[A-Z][A-Z0-9_]*$/.test(name) && fieldOk(name) // PRAISE 같은 상수. 정답이 든 데이터는 따로 잡음
     if (b.kind === 'param') {
       if (own(name, i) || /^(?:i|idx|index|n)$/.test(name)) return true
@@ -1212,7 +1220,7 @@ function formativeReveal(f, actions) {
 }
 
 // 브라우저 코드에서, 서버가 제출 뒤에 공개하기로 한 이름을 채점 결과에서 읽는가. 알아보지 못하면 문항이 든 정답으로 봄
-const RESULT = /(?<!search)(?:results?|feedbacks?|reviews?|graded|submissions?|reveals?|outcomes?)$|^submi\w*(?<!question|quiz|choice|option|item)$/i
+const RESULT = /(?<!search)(?:results?|feedbacks?|reviews?|graded|submissions?|reveals?|outcomes?)$|^submi\w*(?<!question|quiz|choice|option|item|button|form)$/i
 function readsResult(f, s, e) {
   const { code, text } = f, name = text.slice(s, e)
   const named = (x) => !!x && RESULT.test(x.replace(/Props$/, ''))
@@ -1227,7 +1235,7 @@ function readsResult(f, s, e) {
   }
   const submitInit = (raw, i, depth = 0) => {
     const init = raw.trim().replace(/\s+as\s+[\w$.<>[\]| ]+$/, '').replace(/^\(([\s\S]*)\)$/, '$1')
-    if (/\/(?:start|begin|next|questions?|quiz(?:zes)?|load)\b['"`/?]/.test(init)) return false // 문제를 받아 오는 요청
+    if (/\/(?:start|begin|next|questions?|quiz(?:zes)?|load)\/?['"`?]/.test(init)) return false // 문제를 받아 오는 요청
     return /\bmethod\s*:\s*['"](?:POST|PUT|PATCH)['"]|^(?:await\s+)?(?:submit|grade|check)\w*\s*\(|^(?:React\.)?use(?:ActionState|FormState)\s*\(\s*(?:submit|grade|check)\w*|^useMutation\s*\([\s\S]*\b(?:submit|grade|check)[A-Z]\w*/.test(init)
       || fromSubmit(/^(?:await\s+)?([\w$]+)[?!]?\.json\s*\(\s*\)$/.exec(init)?.[1], i, depth + 1)
   }
@@ -1339,7 +1347,7 @@ function checkAnswerExposure(f, ctx, hit) {
       if (end > 0 && !fns.some((fn) => fn.open < m.index && fn.end > m.index)) payloads.push([open + 1, end])
     }
   }
-  const reveal = formativeReveal(f, actions)
+  const reveal = formativeReveal(f, actions, ctx.schema)
   const allowed = (x) => {
     if (!reveal.at(x)) return false
     for (const name of x.names ?? [x.what]) ctx.revealed.add(name)

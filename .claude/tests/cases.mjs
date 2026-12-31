@@ -357,5 +357,18 @@ export const cases = [
     'src/components/Play.tsx': `${client}${code}\n` } })),
   { name: '화면의 정답은 계속 잡음: 문제 화면의 Props', expect: ['answer-exposure'], pkg: next, files: {
     'src/app/api/submit/route.ts': server(`${load}${grade}    return Response.json({ score, correctAnswerId: quiz.type === "FORMATIVE" ? q.correctAnswerId : undefined })`),
-    'src/components/Play.tsx': `${client}type Props = { correctAnswerId: string; pick: string }\nexport function DrillCard({ correctAnswerId, pick }: Props) {\n  return <p>{pick === correctAnswerId ? "잘했어요" : "다시 생각해볼까요?"}</p>\n}\n` } },
+    'src/components/Play.tsx': `${client}type Props = { correctAnswerId: string; pick: string }\nexport function SubmitButton({ correctAnswerId, pick }: Props) {\n  return <p>{pick === correctAnswerId ? "잘했어요" : "다시 생각해볼까요?"}</p>\n}\n` } },
+  // ── 보기마다 정답 여부가 든 문항 ──
+  ...[
+    ['다음 문항의 보기', 'nextQuestion: { id: next.id, prompt: next.prompt, choices: next.choices }'],
+    ['모든 문항의 보기', 'review: quiz.questions.map((x) => ({ id: x.id, choices: x.choices }))'],
+  ].map(([name, value]) => ({ name: `보기를 통째로 보내면 잡음: ${name}`, expect: ['answer-exposure'], pkg: next, files: { 'src/app/api/submit/route.ts': server(`${load}    const q = quiz.questions[body.index]\n    const next = quiz.questions[body.index + 1]\n    const right = q.choices.find((c) => c.isCorrect)\n    if (quiz.type !== "FORMATIVE") return Response.json({ ok: true })\n    return Response.json({ isCorrect: right.id === body.choiceId, ${value} })`) } })),
+  { name: '보기를 통째로 보내면 잡음: 정답 열이 스키마에만 있음', expect: ['answer-exposure'], pkg: next, files: {
+    'prisma/schema.prisma': 'model Question {\n  id String @id\n  prompt String\n  choices Choice[]\n}\nmodel Choice {\n  id String @id\n  text String\n  isCorrect Boolean\n  question Question @relation(fields: [questionId], references: [id])\n  questionId String\n}\n',
+    'src/app/api/submit/route.ts': server(`${load}    const next = quiz.questions[body.index + 1]\n    const isCorrect = checkAnswer(quiz, body.choiceId)\n    if (quiz.type !== "FORMATIVE") return Response.json({ ok: true })\n    return Response.json({ isCorrect, nextQuestion: { id: next.id, choices: next.choices } })`) } },
+  { name: '문항을 통째로 보내면 잡음: push 로 붙인 문항', expect: ['answer-exposure'], pkg: next, files: { 'src/app/api/submit/route.ts': server(`${load}${grade}    const payload = { isCorrect: score === 1, list: [] }\n    payload.list.push(...quiz.questions)\n    if (quiz.type !== "FORMATIVE") return Response.json({ score })\n    return Response.json(payload)`) } },
+  { name: '형성평가 제출 뒤 공개: 보기의 필드를 골라 담음', expect: [], pkg: next, files: { 'src/app/api/submit/route.ts': server(`${load}    const q = quiz.questions[body.index]\n    const next = quiz.questions[body.index + 1]\n    const right = q.choices.find((c) => c.isCorrect)\n    if (quiz.type !== "FORMATIVE") return Response.json({ ok: true })\n    return Response.json({ isCorrect: right.id === body.choiceId, nextQuestion: { id: next.id, choices: next.choices.map((c) => ({ id: c.id, text: c.text })) } })`) } },
+  { name: '형성평가 제출 뒤 공개를 읽는 화면: /api/quiz/…/submit', expect: [], pkg: next, files: {
+    'src/app/api/submit/route.ts': server(`${load}${grade}    return Response.json({ score, correctAnswerId: quiz.type === "FORMATIVE" ? q.correctAnswerId : undefined })`),
+    'src/components/Play.tsx': `${client}export async function send(quizId: string, pick: string) {\n  const res = await fetch(\`/api/quiz/\${quizId}/submit\`, { method: "POST", body: pick })\n  const data = await res.json()\n  return data.correctAnswerId\n}\n` } },
 ]
