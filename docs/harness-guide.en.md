@@ -85,6 +85,50 @@ A "current position indicator" for both AI and humans.
 
 Skills give AI agents "specialized roles."
 
+### /start skill (Build a Classroom App)
+
+Builds a classroom app from a ready-made template. No coding needed.
+
+```
+/start
+```
+
+It asks for the activity, grade, subject, and today's topic. It then creates the app, fills in the lesson content, and shows it to you. After you confirm the content and the checks pass, it opens the app in the browser on your computer.
+
+| Template | What students do | What the teacher sees |
+|---|---|---|
+| Formative quiz (`quiz`) | Answer multiple-choice questions; a wrong answer shows a hint and they try again | How many students got each question right on the first try |
+| Exit ticket (`ticket`) | Write one line about the lesson and pick an understanding level | Lines grouped by level, "still hard for me" first |
+| Opinion poll (`poll`) | Pick a position and optionally write a reason | A count per option with the reasons |
+
+- The lesson content lives in one file, `src/lesson/content.ts`.
+- One folder holds one app. When you switch activities, the old content is kept in `.lesson-backup/`.
+- Graded tests (summative assessment) are not covered by the templates. Build those with `/edu-harness`.
+- To set up a development project rather than a classroom app, use `/quickstart`.
+
+The templates and the conversation are in Korean. The step-by-step guide is in the [Korean README](../README.md#세-단계로-시작하기).
+
+### /handout skill (Share with Students)
+
+Opens the finished app on student devices. Saying "학생에게 나눠 줘" does the same thing.
+
+```
+/handout
+```
+
+It runs `verify.sh --full` first and does not share the app while there are problems left to fix. It then offers two ways:
+
+| | Classroom Wi-Fi | Internet |
+|---|---|---|
+| Sign-up | None | A Vercel account and a response store (Upstash) |
+| Where it opens | On the same Wi-Fi as the teacher's computer | Anywhere |
+| Where responses are stored | The `.data/` folder on the teacher's computer | The store the teacher connected |
+
+- The Wi-Fi option serves a built app with `npm run class`. Do not open `npm run dev` to other devices: it also serves addresses that expose the lesson content file, including the answers.
+- The Wi-Fi option does not work if the school network blocks connections between devices. Try it with one phone before class.
+- There is no login, so anyone with the address can send responses. Treat the results as a reference, and clear them after class with "응답 모두 지우기" on the teacher screen.
+- The internet option and access from a second device, such as a student's phone, have not been tested yet.
+
 ### /edu-harness skill (Main Workflow)
 
 Runs the full pipeline for educational app development in one command:
