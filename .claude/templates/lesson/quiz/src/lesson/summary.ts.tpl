@@ -17,17 +17,28 @@ function isAttempt(value: unknown): value is Attempt {
     && typeof item.correct === "boolean" && typeof item.at === "number";
 }
 
+function group(attempts: Attempt[], keyOf: (attempt: Attempt) => string): Map<string, Attempt[]> {
+  const groups = new Map<string, Attempt[]>();
+  for (const attempt of attempts) {
+    const list = groups.get(keyOf(attempt));
+    if (list) list.push(attempt);
+    else groups.set(keyOf(attempt), [attempt]);
+  }
+  return groups;
+}
+
 export function summarize(records: unknown[]): Summary {
   const quiz = getQuiz();
   const versions = new Map(quiz.questions.map((question) => [question.id, questionVersion(question)]));
   const all = records.filter(isAttempt);
   // 지금 문제와 글·보기·정답이 같은 것에 낸 응답만 셉니다.
   const attempts = all.filter((attempt) => versions.get(attempt.questionId) === attempt.version).toSorted((a, b) => a.at - b.at);
-  const sids = [...new Set(attempts.map((attempt) => attempt.sid))];
-  const of = (sid: string, questionId: string) => attempts.filter((attempt) => attempt.sid === sid && attempt.questionId === questionId);
+  // 학생이 많아도 느려지지 않게, 응답을 학생과 문제로 한 번씩만 나눠 둡니다.
+  const byStudent = group(attempts, (attempt) => attempt.sid);
+  const byQuestion = group(attempts, (attempt) => attempt.questionId);
 
   const questions = quiz.questions.map((question) => {
-    const perStudent = sids.map((sid) => of(sid, question.id)).filter((list) => list.length > 0);
+    const perStudent = [...group(byQuestion.get(question.id) ?? [], (attempt) => attempt.sid).values()];
     return {
       id: question.id,
       prompt: question.prompt,
@@ -37,8 +48,7 @@ export function summarize(records: unknown[]): Summary {
     };
   });
 
-  const students = sids.map((sid) => {
-    const mine = attempts.filter((attempt) => attempt.sid === sid);
+  const students = [...byStudent].map(([sid, mine]) => {
     const solved = new Set(mine.filter((attempt) => attempt.correct).map((attempt) => attempt.questionId)).size;
     const answered = new Set(mine.map((attempt) => attempt.questionId)).size;
     const done = (quiz.type === "FORMATIVE" ? solved : answered) === quiz.questions.length;

@@ -75,6 +75,13 @@ function currentCode() {
   return match ? match[1].trim().replace(/^["']|["']$/g, '') : ''
 }
 
+const codeIsShort = () => currentCode().length > 0 && currentCode().length < CODE_LENGTH
+
+// 암호를 잠그지 않는 대신(학생이 일부러 틀려 선생님 화면을 잠글 수 있어서) 짧은 암호를 쓰지 않도록 알립니다.
+function warnShortCode() {
+  if (codeIsShort()) process.stderr.write(`⚠️ 선생님 암호가 ${CODE_LENGTH}자보다 짧아 하나씩 넣어 맞히기 쉽습니다. node .claude/hooks/lesson-kit.mjs code --new 로 새로 만드세요.\n`)
+}
+
 function writeCode(code) {
   const before = read(ENV_FILE) ?? ''
   const line = `TEACHER_CODE=${code}`
@@ -218,6 +225,7 @@ function status() {
     kind: manifest?.kind ?? null,
     kindName: manifest?.kind ? KINDS[manifest.kind]?.name ?? null : null,
     teacherCode: Boolean(currentCode()),
+    teacherCodeShort: codeIsShort(),
     installed: existsSync(path.join(ROOT, 'node_modules/next')),
     responses: existsSync(path.join(ROOT, '.data/responses.json')),
   }, null, 2))
@@ -232,6 +240,7 @@ function code(args) {
   const value = currentCode()
   if (!value) fail('선생님 암호가 아직 없습니다. 틀을 먼저 넣거나 --new 를 붙여 새로 만드세요.')
   say(value)
+  warnShortCode()
   // 암호만 출력에 남기려고 안내는 stderr 로 보냅니다.
   if (renew) process.stderr.write('앱이 켜져 있으면 껐다가 다시 켜야 새 암호가 적용됩니다.\n')
 }
@@ -303,6 +312,7 @@ async function openClass(args) {
   const next = path.join(ROOT, 'node_modules/next/dist/bin/next')
   if (!existsSync(next)) fail('앱이 아직 설치되지 않았습니다. npm install 을 먼저 실행하세요.')
   if (!currentCode()) fail('선생님 암호가 없습니다. node .claude/hooks/lesson-kit.mjs code --new 로 만드세요.')
+  warnShortCode()
 
   const host = option(args, '--host')
   if (host !== undefined && !/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) fail('--host 는 192.168.0.5 같은 주소여야 합니다.')
