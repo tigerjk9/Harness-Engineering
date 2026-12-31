@@ -47,16 +47,16 @@
 
 1. 학생이 낸 답을 정답과 견주는 처리 안이고, 견주는 코드와 같은 갈래다(`POST`·`PUT`·`PATCH`, 서버 액션). 문항을 내려주기만 하는 API는 해당하지 않습니다.
 2. 서버가 id로 조회한 평가 유형을 `quiz.type === "FORMATIVE"`로 확인한 자리다. `if`, 삼항, `&&`, 먼저 돌려보내기(`if (quiz.type !== "FORMATIVE") return …`), 조건을 담은 `const`를 알아봅니다. `body.type`처럼 요청에서 온 값은 학생이 바꿀 수 있어 인정하지 않고, `=== "SUMMATIVE"`로만 걸러 낸 나머지도 인정하지 않습니다.
-3. 필드를 골라 담았다. 문항을 통째로(`questions`, `...q`) 보내면 답하지 않은 문항의 정답까지 나가므로 잡습니다.
+3. 응답에 필드를 골라 담았다. 정답과 함께 나가는 나머지 값도 봅니다. 문항을 통째로(`quiz`, `...q`, `questions[i + 1]`, `shuffle(questions)`) 보내면 답하지 않은 문항의 정답까지 나가므로 잡고, `q.id`·`q.prompt`처럼 꺼낸 필드, 비교·계산식, 안내 문구, 채점 결과는 통과합니다.
 
-알아보지 못한 모양은 허용하지 않습니다. `switch (quiz.type)`이나 `isFormative(quiz)`처럼 규칙을 지켰는데도 걸리면 위의 모양으로 바꿔 쓰거나 이유를 적은 `harness-ignore`를 답니다. 조회 함수는 `load`·`find`·`get`·`fetch` 등으로 시작하는 이름이거나 `db`·`prisma`·`supabase` 호출이어야 서버 값으로 봅니다.
+알아보지 못한 모양은 허용하지 않습니다. `switch (quiz.type)`이나 `isFormative(quiz)`처럼 규칙을 지켰는데도 걸리면 위의 모양으로 바꿔 쓰거나 이유를 적은 `harness-ignore`를 답니다. 채점은 정답 필드와 학생이 낸 값의 비교(`q.correctAnswerId === body.answer`)나 `gradeQuiz(quiz, answers)`·`checkAnswer(q, answer)` 같은 이름의 호출로 알아봅니다. 조회 함수는 `load`·`find`·`get`·`fetch` 등으로 시작하는 이름이거나 `db`·`prisma`·`supabase` 호출이어야 서버 값으로 봅니다.
 
 다음 두 가지는 검사하지 못하므로, `ℹ️`가 나오면 독립 검토에서 일부만 답해 제출해 보고 확인하세요.
 
 - 학생이 **답을 낸 문항만** 담았는지
 - 유형을 확인한 퀴즈와 정답을 꺼낸 퀴즈가 같은지
 
-화면에서는 서버가 이렇게 공개한 이름을 채점 결과에서 읽는 코드(`result.correctAnswerId`, `results.map((r) => r.correctAnswerId)`)만 잡지 않습니다. 문항·선택지에서 읽거나 어디서 온 값인지 알아보지 못하면 잡습니다.
+화면에서는 서버가 이렇게 공개한 이름을 채점 결과에서 읽는 코드(`result.correctAnswerId`, `results.map((r) => r.correctAnswerId)`, `POST`로 제출해 받은 `data.correctAnswerId`)만 잡지 않습니다. 문항·선택지에서 읽거나 어디서 온 값인지 알아보지 못하면 잡습니다.
 
 **한계**: 정규식으로 코드 모양을 보는 검사입니다. 다음은 알아보지 못합니다.
 

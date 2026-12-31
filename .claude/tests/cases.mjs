@@ -291,4 +291,41 @@ export const cases = [
   { name: '형성평가 제출 뒤 공개: 채점 결과 목록을 그리는 화면', expect: [], pkg: next, files: {
     'src/app/api/submit/route.ts': server(`${load}${grade}    return Response.json({ score, correctAnswerId: quiz.type === "FORMATIVE" ? q.correctAnswerId : undefined })`),
     'src/components/Review.tsx': `${client}export function Review({ results }: P) {\n  return <ul aria-live="polite">{results.map((r) => <li key={r.id}>정답: {r.correctAnswerId}</li>)}</ul>\n}\n` } },
+  // ── 문제를 내주기만 하는 처리는 채점이 아님 ──
+  ...[
+    ['입장 코드 확인', 'if (quiz.accessCode !== accessCode) return Response.json({ error: "코드를 확인해 주세요" }, { status: 403 })'],
+    ['시작 기록', 'await markStarted(quizId, nickname)'],
+    ['학년 표시', 'const level = gradeLabel(grade)'],
+    ['이전 답안 확인', 'await checkPreviousAnswers(attemptId)'],
+    ['출입 확인', 'await evaluateAccess(quiz, accessCode)'],
+  ].map(([name, line]) => ({ name: `공개하면 안 되는 자리: 문제를 내주는 처리의 ${name}`, expect: ['answer-exposure'], pkg: next, files: { 'src/app/api/quiz/start/route.ts': server(`    const { quizId, accessCode, nickname, grade, attemptId } = await req.json()\n    const quiz = await db.quiz.findUnique({ where: { id: quizId }, select: { type: true, accessCode: true, questions: { select: { id: true, correctAnswerId: true } } } })\n    ${line}\n    if (quiz.type !== "FORMATIVE") return Response.json({ ok: true })\n    return Response.json({ questions: quiz.questions.map((q) => ({ id: q.id, correctAnswerId: q.correctAnswerId })) })`) } })),
+  // ── 채점 결과와 함께 문항이 통째로 나가는 경우 ──
+  ...[
+    ['다음 문항', 'return Response.json({ isCorrect, nextQuestion: quiz.questions[body.index + 1] })'],
+    ['다음 문항을 at 으로', 'return Response.json({ isCorrect, next: quiz.questions.at(body.index + 1) })'],
+    ['다음 문항을 조회해서', 'const next = await getNextQuestion(quiz.id, body.index)\n    return Response.json({ isCorrect, next })'],
+    ['걸러 낸 문항', 'return Response.json({ isCorrect, review: quiz.questions.filter((x) => x.id in answers) })'],
+    ['섞은 문항', 'return Response.json({ isCorrect, list: shuffle(quiz.questions) })'],
+    ['복사한 문항', 'return Response.json({ isCorrect, detail: { ...q } })'],
+    ['Object.assign 으로 합침', 'return Response.json(Object.assign({}, q, { isCorrect }))'],
+    ['나머지 변수', 'const { id, ...others } = q\n    return Response.json({ id, detail: others, isCorrect })'],
+    ['map 안의 문항', 'return Response.json({ results: quiz.questions.map((question) => ({ question, isCorrect: checkAnswer(question, answers[question.id]) })) })'],
+    ['결과 옆의 퀴즈', 'const results = quiz.questions.map((x) => ({ id: x.id, isCorrect: answers[x.id] === x.correctAnswerId }))\n    return Response.json({ quiz, results })'],
+    ['펼친 퀴즈', 'return Response.json({ ...quiz, results: quiz.questions.map((x) => ({ id: x.id, isCorrect: answers[x.id] === x.correctAnswerId })) })'],
+  ].map(([name, line]) => ({ name: `문항을 통째로 보내면 잡음: ${name}`, expect: ['answer-exposure'], pkg: next, files: { 'src/app/api/submit/route.ts': server(`${load}    const q = quiz.questions[body.index]\n    const isCorrect = q.correctAnswerId === body.answer\n    if (quiz.type !== "FORMATIVE") return Response.json({ ok: true })\n    ${line}`) } })),
+  // 규칙을 지킨 응답에 흔히 함께 담는 값
+  ...[
+    ['점수·안내·시각', 'return Response.json({ isCorrect, correctAnswerId: q.correctAnswerId, explanation: q.explanation, message: isCorrect ? "잘했어요" : "다시 생각해볼까요?", total: quiz.questions.length, answered: Object.keys(answers).length, at: new Date().toISOString() }, { status: 200 })'],
+    ['저장한 응시의 id', 'const attempt = await db.attempt.create({ data: { quizId: quiz.id, answer: body.answer } })\n    return Response.json({ attemptId: attempt.id, attemptCount: attempt.count + 1, isCorrect, correctAnswerId: q.correctAnswerId, retryAllowed: true })'],
+    ['결과 목록과 점수', 'const results = quiz.questions.filter((x) => x.id in answers).map((x) => ({ id: x.id, prompt: x.prompt, choices: x.choices.map((c) => ({ id: c.id, text: c.text })), picked: answers[x.id], isCorrect: answers[x.id] === x.correctAnswerId, correctAnswerId: x.correctAnswerId }))\n    const correct = results.filter((r) => r.isCorrect).length\n    return Response.json({ quizId: quiz.id, results, score: Math.round((correct / results.length) * 100), feedback: getFeedback(correct) })'],
+    ['결과에 안내를 얹음', 'const graded = quiz.questions.map((x) => ({ id: x.id, isCorrect: answers[x.id] === x.correctAnswerId }))\n    return Response.json({ results: graded.map((r) => ({ ...r, message: r.isCorrect ? "잘했어요" : "아직이에요" })) })'],
+    ['다음 문항의 번호와 지문', 'const nextQuestion = quiz.questions[body.index + 1]\n    return Response.json({ isCorrect, correctAnswerId: q.correctAnswerId, next: nextQuestion ? { id: nextQuestion.id, prompt: nextQuestion.prompt } : null })'],
+  ].map(([name, line]) => ({ name: `형성평가 제출 뒤 공개: ${name}`, expect: [], pkg: next, files: { 'src/app/api/submit/route.ts': server(`${load}    const q = quiz.questions[body.index]\n    const isCorrect = q.correctAnswerId === body.answer\n    if (quiz.type !== "FORMATIVE") return Response.json({ ok: true })\n    ${line}`) } })),
+  { name: '화면의 정답은 계속 잡음: 문항을 불러온 data', expect: ['answer-exposure'], pkg: next, files: {
+    'src/app/api/submit/route.ts': server(`${load}${grade}    return Response.json({ score, correctAnswerId: quiz.type === "FORMATIVE" ? q.correctAnswerId : undefined })`),
+    'src/components/Play.tsx': `${client}export function Play({ id, pick }: P) {\n  const { data } = useSWR("/api/questions/" + id, fetcher)\n  return <p>{pick === data.correctAnswerId ? "잘했어요" : "다시 생각해볼까요?"}</p>\n}\n` } },
+  { name: '형성평가 제출 뒤 공개: 제출 요청의 응답을 그리는 화면', expect: [], pkg: next, files: {
+    'src/app/api/submit/route.ts': server(`${load}${grade}    return Response.json({ score, correctAnswerId: quiz.type === "FORMATIVE" ? q.correctAnswerId : undefined })`),
+    'src/components/Play.tsx': `${client}export function Play({ pick }: P) {\n  const [shown, setShown] = useState("")\n  async function handleSubmit() {\n    try {\n      const res = await fetch("/api/submit", { method: "POST", body: JSON.stringify({ pick }) })\n      const data = await res.json()\n      setShown(data.correctAnswerId)\n    } catch {\n      setShown("")\n    }\n  }\n  return <div aria-live="polite"><button onClick={handleSubmit}>제출</button>{shown}</div>\n}\n` } },
+  { name: '공개하면 안 되는 자리: 구조분해로 유형을 덮어씀', expect: ['answer-exposure'], pkg: next, files: { 'src/app/api/submit/route.ts': server(`    const body = await req.json()\n    const { id, answer } = body\n    let { type } = await loadQuiz(id);\n    ({ type } = body)\n${one}${byType}`) } },
 ]

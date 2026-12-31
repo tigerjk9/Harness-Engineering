@@ -88,16 +88,16 @@ grep -rn "GradeAuditLog\|gradeAuditLog" src/ --include="*.ts" | grep -v "\.test\
     "message": "아직 아니에요. 다시 생각해볼까요?",
     "hintsAvailable": true
   },
-  "answers": [{ "id": "q1", "isCorrect": false, "correctAnswerId": "a3f2", "explanation": "…" }],
+  "results": [{ "id": "q1", "isCorrect": false, "correctAnswerId": "a3f2", "explanation": "…" }],
   "retryAllowed": true
 }
 ```
 
-`answers`는 서버가 가진 평가 유형이 `FORMATIVE`일 때만 담습니다.
+`results`는 서버가 가진 평가 유형이 `FORMATIVE`일 때만 담습니다.
 
 ```ts
 const quiz = await db.quiz.findUniqueOrThrow({ where: { id: body.quizId }, include: { questions: true } })
-const answers = quiz.questions.filter((q) => q.id in body.picks).map((q) => {
+const results = quiz.questions.filter((q) => q.id in body.picks).map((q) => {
   const isCorrect = body.picks[q.id] === q.correctAnswerId
   return { id: q.id, ...(quiz.type === "FORMATIVE" && { isCorrect, correctAnswerId: q.correctAnswerId, explanation: q.explanation }) }
 })
