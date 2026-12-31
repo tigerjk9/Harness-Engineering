@@ -72,7 +72,7 @@ bash .claude/hooks/harness-checkpoint.sh restore [번호]   # 되돌리기 직�
 | 구분 | 형성평가 Formative | 총괄평가 Summative |
 |------|-------------------|-------------------|
 | 재시도 | **허용 (권장)** | 불가 |
-| 즉각 피드백 | **필수** | 제출 후 일괄 공개 |
+| 즉각 피드백 | **필수** | 점수와 안내만 제출 후 일괄 |
 | 정답 공개 | **제출한 뒤** 바로 | API 응답에 담지 않음 |
 | `maxAttempts` | `null` (무제한) | `1` |
 | `showAnswerAfter` | `"IMMEDIATELY"` | `"NEVER"` |

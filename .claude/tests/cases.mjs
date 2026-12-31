@@ -7,6 +7,8 @@ const server = (body) => `import { db } from "@/lib/db"\nexport async function P
 // 형성평가 공개 사례에서 쓰는 앞부분: 제출을 읽고 채점
 const load = '    const body = await req.json()\n    const { answers } = body\n    const quiz = await loadQuiz(body.quizId)\n'
 const grade = '    const q = quiz.questions[0]\n    const score = q.correctAnswerId === answers[q.id] ? 1 : 0\n'
+const one = '    const q = await loadQuestion(id)\n    const score = q.correctAnswerId === answer ? 1 : 0\n'
+const byType = '    return Response.json({ score, correctAnswerId: type === "FORMATIVE" ? q.correctAnswerId : undefined })'
 
 export const cases = [
   // ── 정답 노출 ──
@@ -245,4 +247,48 @@ export const cases = [
     ['총괄평가만 걸러 냄', `${load}${grade}    if (quiz.type === "SUMMATIVE") return Response.json({ score })\n    return Response.json({ score, correctAnswerId: q.correctAnswerId })`],
     ['문항을 펼쳐 담음', `${load}${grade}    if (quiz.type === "FORMATIVE") return Response.json({ score, question: { ...q, correctAnswerId: q.correctAnswerId } })\n    return Response.json({ score })`],
   ].map(([name, body]) => ({ name: `공개하면 안 되는 자리: ${name}`, expect: ['answer-exposure'], pkg: next, files: { 'src/app/api/submit/route.ts': server(body) } })),
+  // ── 독립 검토에서 찾은 우회: 알아보지 못한 모양은 허용하지 않음 ──
+  ...[
+    ['요청 유형에 기본값', `    const { id, answer, type = "FORMATIVE" } = await req.json()\n${one}${byType}`],
+    ['타입을 적은 요청 본문', `    const body: { id: string; answer: string; type: string } = await req.json()\n    const { id, answer } = body\n    const type = body.type\n${one}${byType}`],
+    ['주소에서 받은 유형', `    const { searchParams } = new URL(req.url)\n    const type = searchParams.get("type")\n    const { id, answer } = await req.json()\n${one}${byType}`],
+    ['함수를 거친 요청 유형', `    const body = await req.json()\n    const { id, answer } = body\n    const type = normalizeType(body.type)\n${one}${byType}`],
+    ['유형을 넘겨 조회', `    const body = await req.json()\n    const { id, answer } = body\n    const type = await getQuizType(body.type)\n${one}${byType}`],
+    ['Promise.all 로 받은 본문', `    const [body, session] = await Promise.all([req.json(), auth()])\n    const { id, answer } = body\n    const type = body.type\n${one}${byType}`],
+    ['요청을 통째로 넘긴 조회', `    const input = await getSubmission(req)\n    const { id, answer, type } = input\n${one}${byType}`],
+    ['헤더에서 받은 유형', `    const { id, answer } = await req.json()\n    const type = (await headers()).get("x-quiz-type")\n${one}${byType}`],
+    ['상수로 박은 유형', `    const { id, answer } = await req.json()\n    const type = "FORMATIVE"\n${one}${byType}`],
+    ['답안마다 요청이 정한 유형', `${load}    const results = answers.map((a) => {\n      const q = quiz.byId[a.id]\n      return { id: a.id, ...(a.type === "FORMATIVE" && { correctAnswerId: q.correctAnswerId, isCorrect: a.choice === q.correctAnswerId }) }\n    })\n    return Response.json({ results })`],
+    ['Object.assign 으로 덮어씀', `${load}${grade}    Object.assign(quiz, body)\n    if (quiz.type === "FORMATIVE") return Response.json({ score, correctAnswerId: q.correctAnswerId })\n    return Response.json({ score })`],
+    ['문항을 펼치고 채점 결과를 얹음', `${load}    if (quiz.type !== "FORMATIVE") return Response.json({ ok: true })\n    const review = quiz.questions.map((q) => {\n      const isCorrect = answers[q.id] === q.correctAnswerId\n      return { ...q, isCorrect }\n    })\n    return Response.json({ review })`],
+    ['문항을 값으로 담음', `${load}${grade}    if (quiz.type !== "FORMATIVE") return Response.json({ score })\n    return Response.json({ score, question: q, correctAnswerId: q.correctAnswerId })`],
+    ['펼친 목록을 변수에 담음', `${load}${grade}    const full = quiz.questions.map((q) => ({ ...q, correctAnswerId: q.correctAnswerId }))\n    if (quiz.type !== "FORMATIVE") return Response.json({ score })\n    return Response.json({ score, questions: full })`],
+    ['else if 에서만 돌려보냄', `${load}${grade}    if (quiz.closed) {\n      await log(quiz.id)\n    } else if (quiz.type !== "FORMATIVE") return Response.json({ score })\n    return Response.json({ score, correctAnswerId: q.correctAnswerId })`],
+    ['switch 의 다른 갈래에서 확인', `${load}${grade}    switch (body.action) {\n      case "check":\n        if (quiz.type !== "FORMATIVE") return Response.json({ score })\n        break\n      case "finish":\n        return Response.json({ score, correctAnswerId: q.correctAnswerId })\n    }\n    return Response.json({ score })`],
+    ['채점하지 않는 갈래에서 공개', `${load}    if (body.action === "start") {\n      if (quiz.type === "FORMATIVE") return Response.json({ questions: quiz.questions.map((q) => ({ id: q.id, correctAnswerId: q.correctAnswerId })) })\n    } else {\n      const score = quiz.questions.filter((q) => answers[q.id] === q.correctAnswerId).length\n      return Response.json({ score })\n    }\n    return Response.json({ ok: true })`],
+    ['학년을 채점으로 오인', `    const { quizId } = await req.json()\n    const quiz = await loadQuiz(quizId)\n    if (quiz.type === "FORMATIVE") return Response.json({ level: gradeLabel(quiz.grade), correctAnswerId: quiz.correctAnswerId })\n    return Response.json({ ok: true })`],
+  ].map(([name, body]) => ({ name: `공개하면 안 되는 자리: ${name}`, expect: ['answer-exposure'], pkg: next, files: { 'src/app/api/submit/route.ts': server(body) } })),
+  { name: '공개하면 안 되는 자리: 문항을 불러오는 서버 액션', expect: ['answer-exposure'], pkg: next, files: { 'src/app/actions.ts': '"use server"\nexport async function getQuiz(quizId: string) {\n  try {\n    const quiz = await loadQuiz(quizId)\n    if (quiz.type === "FORMATIVE") return { questions: quiz.questions.map((q) => ({ id: q.id, choices: q.choices.map((c) => ({ id: c.id, isCorrect: c.id === q.correctAnswerId })) })) }\n    return { questions: [] }\n  } catch {\n    return { error: "잠시 후 다시 시도해 주세요" }\n  }\n}\n' } },
+  { name: '공개하면 안 되는 자리: pages/api 의 GET 갈래', expect: ['answer-exposure'], pkg: next, files: { 'src/pages/api/quiz.ts': 'export default async function handler(req, res) {\n  try {\n    const quiz = await loadQuiz(req.query.id)\n    const score = quiz.questions.filter((q) => q.correctAnswerId === req.body?.answers?.[q.id]).length\n    if (req.method === "POST") return res.json({ score })\n    if (quiz.type === "FORMATIVE") return res.json({ correctAnswerId: quiz.questions[0].correctAnswerId })\n    return res.json({ ok: true })\n  } catch {\n    return res.status(500).json({ error: "잠시 후 다시 시도해 주세요" })\n  }\n}\n' } },
+  // 서버가 공개를 시작해도, 화면이 문항에서 정답을 꺼내면 잡음
+  ...[
+    ['보기 o.isCorrect', '{ question, onPick }: P', '<fieldset><legend>문제</legend>{question.options.map((o) => <button key={o.id} onClick={() => onPick(o.isCorrect ? 1 : 0)}>{o.text}</button>)}</fieldset>'],
+    ['문항을 받는 컴포넌트', '{ prompt, correctAnswerId, pick }: Props', '<button onClick={() => pick(correctAnswerId)}>{prompt}</button>'],
+    ['목록에서 구조분해', '{ questions, picks }: P', '<p>{questions.filter(({ id, correctAnswerId }) => picks[id] === correctAnswerId).length}</p>'],
+    ['이름이 낯선 목록', '{ items, picks }: P', '<p>{items.filter((item) => picks[item.id] === item.correctAnswerId).length}</p>'],
+    ['activeQuestion', '{ activeQuestion, pick }: P', '<button onClick={() => pick(activeQuestion.correctAnswerId)}>제출</button>'],
+  ].map(([name, props, jsx]) => ({ name: `화면의 정답은 계속 잡음: ${name}`, expect: ['answer-exposure'], pkg: next, files: {
+    'src/app/api/submit/route.ts': server(`${load}${grade}    return Response.json({ score, ...(quiz.type === "FORMATIVE" && { isCorrect: score === 1, correctAnswerId: q.correctAnswerId }) })`),
+    'src/components/Play.tsx': `${client}export function Play(${props}) {\n  return ${jsx}\n}\n` } })),
+  // 규칙을 지킨 코드는 통과
+  ...[
+    ['조건을 상수에 담아 응답', `${load}${grade}    const correctAnswerId = quiz.type === "FORMATIVE" ? q.correctAnswerId : undefined\n    return Response.json({ score, correctAnswerId })`],
+    ['정답 보기를 찾아 채점', `${load}    const q = quiz.questions[0]\n    const right = q.choices.find((c) => c.isCorrect)\n    const isCorrect = right?.id === body.choiceId\n    return Response.json({ ok: true, ...(quiz.type === "FORMATIVE" && { isCorrect, correctAnswerId: right?.id }) })`],
+    ['고른 보기를 조회해 채점', `${load}    const selected = await db.choice.findUnique({ where: { id: body.choiceId } })\n    return Response.json({ ok: true, ...(quiz.type === "FORMATIVE" && { isCorrect: selected.isCorrect }) })`],
+    ['zod 와 Prisma', `    const parsed = Schema.safeParse(await req.json())\n    if (!parsed.success) return Response.json({ error: "입력을 확인해 주세요" }, { status: 400 })\n    const { quizId, answers } = parsed.data\n    const quiz = await db.quiz.findUnique({ where: { id: quizId }, include: { questions: true } })\n    const results = quiz.questions.filter((q) => q.id in answers).map((q) => ({ id: q.id, isCorrect: answers[q.id] === q.correctAnswerId, correctAnswerId: q.correctAnswerId }))\n    if (quiz.type !== "FORMATIVE") return Response.json({ submitted: true })\n    return Response.json({ results })`],
+    ['Promise.all 로 조회', `    const body = await req.json()\n    const [quiz, session] = await Promise.all([loadQuiz(body.quizId), auth()])\n    const isCorrect = quiz.correctAnswerId === body.answer\n    if (quiz.type !== "FORMATIVE") return Response.json({ user: session.id })\n    return Response.json({ isCorrect, correctAnswerId: quiz.correctAnswerId })`],
+  ].map(([name, body]) => ({ name: `형성평가 제출 뒤 공개: ${name}`, expect: [], pkg: next, files: { 'src/app/api/submit/route.ts': server(body) } })),
+  { name: '형성평가 제출 뒤 공개: 채점 결과 목록을 그리는 화면', expect: [], pkg: next, files: {
+    'src/app/api/submit/route.ts': server(`${load}${grade}    return Response.json({ score, correctAnswerId: quiz.type === "FORMATIVE" ? q.correctAnswerId : undefined })`),
+    'src/components/Review.tsx': `${client}export function Review({ results }: P) {\n  return <ul aria-live="polite">{results.map((r) => <li key={r.id}>정답: {r.correctAnswerId}</li>)}</ul>\n}\n` } },
 ]
