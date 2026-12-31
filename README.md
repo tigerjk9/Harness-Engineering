@@ -177,7 +177,7 @@ Claude가 파일을 고칠 때마다 점검 도구가 그 파일을 읽고, 문�
 | 인터넷 저장소에 저장·조회·삭제 | Upstash와 같은 방식으로 응답하는 시험용 서버에 연결 |
 | 실제 Claude 대화에서 `/start`의 전체 흐름 | 압축을 푼 것과 같은 새 폴더에서 화면 없이 도는 Claude Code 세션(Sonnet) 하나를 세 번 이어 감. `/start` → 활동·학년·과목을 답함 → 문제를 확인하고 "좋아요". 초등 3학년 분수 퀴즈가 만들어졌고, 점검 통과와 상태 저장 뒤 주소와 암호를 받음. 만들어진 앱에 답을 내고 선생님 화면 결과까지 확인 |
 | macOS에서 뼈대 만들기 → 틀 넣기 → 점검 → 빌드 → 켜서 확인 | GitHub Actions의 macOS 실행기(Apple Silicon, Node.js 22)가 세 틀을 차례로 실행. Linux 실행기도 같은 단계를 돌림 |
-| 하네스 자체 테스트 411개 | `node --test .claude/tests/verify.test.mjs .claude/tests/hooks.test.mjs .claude/tests/lesson-kit.test.mjs` |
+| 하네스 자체 테스트 422개 | `node --test .claude/tests/verify.test.mjs .claude/tests/hooks.test.mjs .claude/tests/lesson-kit.test.mjs` |
 
 코드와 보안은 만든 사람과 다른 검토자가 따로 읽었고, 고친 뒤 한 번 더 확인받았습니다. 고치지 않고 남긴 것은 [학생 정보](#학생-정보)와 아래 표에 적었습니다.
 

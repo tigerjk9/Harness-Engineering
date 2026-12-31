@@ -696,7 +696,7 @@ function taintedVars(f, ctx, allowed = () => false, whole = () => false) {
 //   call        부른 결과에 문항이 든 함수인가
 //   paths       문항까지 가는 속성 이름. quiz.title 처럼 여기 없는 속성을 꺼내면 문항이 아님
 const KEEPS_ITEMS = /^\s*[?!]?\.(?:slice|sort|toSorted|reverse|toReversed|concat|flat|at|find|findLast|filter)\s*\(/
-const SHUFFLED = /(?<![\w$.])(?:(?:_|lodash)\.)?(?:(?:seeded|random|stable|get|to|fisherYates)*shuffled?(?:Array|List|Items?|Questions?|Quiz|Seeded|InPlace|(?:With|By)\w*(?:Seed|Id|Key|Rng))?|randomi[sz]e(?:Array|List|Items?|Questions?|Order)?|Array\.from)\s*\(\s*$/i // 순서만 바꾸거나 복사하는 함수. 다른 함수는 정답을 뺐을 수 있어 따라가지 않음
+const SHUFFLED = /(?<![\w$.])(?:(?:_|lodash)\.)?(?:(?:seeded|random|stable|get|to|fisherYates)*shuffled?(?:Array|List|Items?|Questions?|Quiz|Seeded|InPlace|(?:With(?!out)|By)\w*(?:Seed|Id|Key|Rng))?|randomi[sz]e(?:Array|List|Items?|Questions?|Order)?|Array\.from)\s*\(\s*$/i // 순서만 바꾸거나 복사하는 함수. 다른 함수는 정답을 뺐을 수 있어 따라가지 않음
 const ITEM_CALLBACK = /^\s*[?!]?\.(?:map|flatMap|forEach|filter|find|some|every)\s*\(\s*(?:async\s*)?\(?\s*([\w$]+)/
 const ARROW = /^(?:(?:React\.)?cache\(\s*|unstable_cache\(\s*)?(?:async\s*)?(?:\((?:[^()]|\([^()]*\))*\)|[\w$]+)\s*(?::[^=;]*)?=>\s*/
 
@@ -704,7 +704,7 @@ const ARROW = /^(?:(?:React\.)?cache\(\s*|unstable_cache\(\s*)?(?:async\s*)?(?:\
 function keepsOn(code, e, paths) {
   for (;;) {
     const rest = code.slice(e, e + 80)
-    const bang = /^\s*!(?!=)/.exec(rest), open = /^\s*(?:\?\.\s*)?\[(?!\s*['"`])/.exec(rest) ?? KEEPS_ITEMS.exec(rest), field = /^\s*[?!]?\.\s*([\w$]+)(?!\s*\(|[\w$])/.exec(rest)
+    const bang = /^\s*!(?!=)/.exec(rest), open = /^\s*(?:\?\.\s*)?\[(?!\s*(?:['"`]|(?:lang|locale|lng|field)\s*\]))/.exec(rest) ?? KEEPS_ITEMS.exec(rest), field = /^\s*[?!]?\.\s*([\w$]+)(?!\s*\(|[\w$])/.exec(rest)
     const other = /^\s*(?:\?\?|\|\|)\s*(?:await\s+)?(?:[\w$.]+|(?=[[{(]))/.exec(rest) // ?? [] · ?? notFound()
     if (bang) e += bang[0].length
     else if (open) { const c = closeOf(code, e + open[0].length - 1); if (c < 0) return e; e = c + 1 }
@@ -739,6 +739,7 @@ function reach(code, s, t) {
 
 // 문항 데이터에 적힌 정답인가. 채점 결과({ isCorrect, message })나 가린 값(correctAnswerId: undefined)과 구별함
 const MASKED = /^['"]?\s*:\s*(?:undefined|null|void 0|-1|''|"")\s*(?=[,}]|$)/
+const COVERED = /^\s*:\s*(?:undefined|null|void 0|-?\d+|true|false|\[\s*\]|(['"`])[^'"`]*\1)\s*$/ // 펼친 뒤 정답 자리에 적은 고정된 값
 function inQuestion(f, x) {
   const open = enclosing(f.code, x.index), end = closeOf(f.code, open), after = f.text.slice(x.index + x.what.length, end)
   if (f.code[open] !== '{' || end < 0 || MASKED.test(after)) return false
@@ -753,22 +754,19 @@ function questionLeaks(f, a, b, vars, schema) {
   const { code } = f
   // 이 이름이 문항의 정답 필드인가. 문항을 만든 자리에서 알아낸 이름(=answer)이 있으면 그것만 봄
   const isAnswer = (x, key) => (x.paths && [...x.paths].some((p) => p[0] === '=') ? x.paths.has(`=${key}`) : new RegExp(`^(?:${f.answerNames}|answer|correct|solution)$`).test(key))
-  // 정답을 지운 목록: delete q.answer · for (const q of list) q.answer = undefined
-  const fn = functions(f).filter((x) => x.open < a && x.end >= b).sort((x, y) => x.open - y.open)[0], body = fn ? code.slice(fn.open, fn.end) : ''
-  const wiped = allMatches(/\bdelete\s+\(?\s*([\w$]+)[^;\n=]*?\.([\w$]+)(?![\w$.([])|(?<![\w$.])([\w$]+)[\w$.[\]!?]*\.([\w$]+)\s*=\s*(?:undefined|null)\b/g, body).flatMap((m) => {
-    const name = m[1] ?? m[3], key = m[2] ?? m[4]
-    const list = new RegExp(`\\bfor\\s*\\(\\s*(?:const|let)\\s+${esc(name)}\\s+of\\s+([\\w$]+)|(?<![\\w$.])([\\w$]+)[\\w$.[\\]!?]*\\.(?:forEach|map)\\s*\\(\\s*\\(?\\s*${esc(name)}(?![\\w$])`).exec(body)
-    return [{ name, key }, ...(list ? [{ name: list[1] ?? list[2], key }] : [])]
-  })
+  // 정답 필드를 지우는 코드가 같은 함수에 있으면 판단하지 않음: delete q.answer · c.isCorrect = undefined.
+  // 어느 사본에서 지웠는지까지는 알 수 없고, 잘못 잡으면 작업이 막힘
+  const fn = functions(f).filter((x) => x.open < a && x.end >= b).sort((x, y) => x.open - y.open)[0], body = fn ? f.text.slice(fn.open, fn.end) : ''
+  const wiped = allMatches(/\bdelete\b[^;\n]*|\bReflect\.deleteProperty\s*\([^)]*\)|(?:\.[\w$]+|\[\s*['"][\w$]+['"]\s*\])\s*=\s*(?:undefined|null)\b/g, body).flatMap((m) => allMatches(/\.\s*([\w$]+)|['"]([\w$]+)['"]/g, m[0]).map((x) => x[1] ?? x[2]))
   return leaks(f, a, b, vars, schema).filter((x) => {
     if (!x.tainted && !inQuestion(f, x)) return false
-    if (x.tainted && wiped.some((w) => w.name === x.what && isAnswer(x, w.key))) return false
+    if (x.tainted && wiped.some((key) => isAnswer(x, key))) return false
     // 펼친 뒤에 문항이나 정답을 바꿔 적음: { ...quiz, questions: 골라 담은 것 } · { ...q, correctAnswerId: undefined }
     if (x.tainted && /\.\.\.\s*$/.test(code.slice(Math.max(a, x.index - 8), x.index))) {
       const open = enclosing(code, x.index, a), end = closeOf(code, open)
       if (code[open] === '{' && splitAt(code, x.index, end, ',').slice(1).some(([p, q]) => {
         const key = /^\s*([\w$]+)\s*(?=:|$)/.exec(code.slice(p, q))
-        return key && (x.paths?.has(key[1]) || (isAnswer(x, key[1]) && MASKED.test(f.text.slice(p + key[0].length, q))))
+        return key && (x.paths?.has(key[1]) || (isAnswer(x, key[1]) && COVERED.test(f.text.slice(p + key[0].length, q))))
       })) return false
     }
     // 감싼 괄호 뒤에서 다른 것으로 바꿈: (quiz.questions ?? []).map(…) · [quiz].map(…) · qs.map(…).length
@@ -853,19 +851,23 @@ function findQuestions(f, ctx, { vars: out, known }) {
   }
   for (const imp of f.imports) for (const t of importedQuestions(f, imp, ctx)) add(t.name, undefined, t.paths, t.call)
   const carries = (a, b) => questionPaths(f, a, b, out, schema)
-  // let 으로 선언한 이름에 대입하는 식의 시작 위치. 그중 골라 담은 값(list = list.map(…))을 대입하면 문항으로 보지 않음
-  const lets = allMatches(/\b(?:let|var)\s+([\w$]+)/g, code).map((m) => {
+  // let 으로 선언한 이름과, 거기에 대입하는 식의 위치
+  const lets = allMatches(/\b(?:let|var)\s+(?:([\w$]+)|\{([^{}]*)\})/g, code).flatMap((m) => {
     const fn = inner(m.index), lo = fn?.open ?? 0, body = code.slice(lo, fn?.end ?? code.length)
-    return { name: m[1], index: m.index, sets: allMatches(new RegExp(`(?<![\\w$.]|(?:let|var|const)\\s+)${esc(m[1])}\\s*=(?![=>])\\s*(?:await\\s+)?(?=[^\\s{])`, 'g'), body).map((x) => lo + x.index + x[0].length) }
+    return (m[1] ? [m[1]] : allMatches(/(?:^|,)\s*(?:[\w$]+\s*:\s*)?([\w$]+)/g, m[2]).map((x) => x[1])).map((name) => ({
+      name, index: m.index,
+      sets: allMatches(new RegExp(`(?<![\\w$.]|(?:let|var|const)\\s+)${esc(name)}\\s*=(?![=>])\\s*(?:await\\s+)?(?=[^\\s{])`, 'g'), body).slice(0, 40).map((x) => ({ at: lo + x.index, start: lo + x.index + x[0].length })),
+    }))
   })
-  const always = (v, i) => { // 조건 없이 늘 실행되는 대입인가
-    const at = i - /[\w$]+\s*=\s*(?:await\s+)?$/.exec(code.slice(Math.max(0, i - 120), i))[0].length, head = code.slice(0, at).trimEnd()
-    return enclosing(code, at) === enclosing(code, v.index) && !/(?:\belse|&&|\|\||\?)$/.test(head) && !(head.endsWith(')') && /\b(?:if|for|while)\s*$/.test(code.slice(0, Math.max(0, openOf(code, head.length - 1)))))
+  const always = (v, at) => { // 조건 없이 늘 실행되는 대입인가
+    const head = code.slice(Math.max(0, at - 400), at).trimEnd(), last = at - 1 - /\s*$/.exec(code.slice(Math.max(0, at - 400), at))[0].length
+    return enclosing(code, at) === enclosing(code, v.index) && !/(?:\belse|&&|\|\||\?)$/.test(head) && !(head.endsWith(')') && /\b(?:if|for|while)\s*$/.test(code.slice(0, Math.max(0, openOf(code, last))).slice(-20)))
   }
-  const cleaned = (d, paths) => lets.some((v) => v.name === d.name && v.index === d.index && v.sets.some((i) => {
-    if (!always(v, i)) return false
-    const end = exprEnd(code, i), self = { name: v.name, lo: 0, hi: code.length, paths }
-    return new RegExp(`(?<![\\w$.])${esc(v.name)}(?![\\w$])`).test(code.slice(i, end)) && !questionPaths(f, i, end, [...out, self], schema)
+  // 골라 담은 값을 다시 대입한 이름(list = list.map(…))은 문항으로 보지 않음. 조건이 붙은 대입은 map 으로 바꾸는 것이 보일 때만
+  const cleaned = (d, paths) => lets.some((v) => v.name === d.name && v.index === d.index && v.sets.some(({ at, start }) => {
+    const end = exprEnd(code, start), expr = code.slice(start, end), self = { name: v.name, lo: 0, hi: code.length, paths }
+    if (BENIGN.test(f.text.slice(start, end)) || !(always(v, at) || /\.map\s*\(/.test(expr))) return false
+    return !questionPaths(f, start, end, [...out, self], schema)
   }))
   // 아래에 선언한 함수를 위에서 부르기도 하므로 새로 알아낸 것이 없을 때까지 되풀이함
   for (let size = -1, turn = 0; size !== out.length && turn < 5; turn++) {
@@ -877,19 +879,19 @@ function findQuestions(f, ctx, { vars: out, known }) {
       if (paths && !cleaned(d, paths)) add(d.name, d.index, paths, !!arrow)
     }
     // 나중에 대입한 값: let quiz; quiz = await getQuiz()
-    for (const v of lets) for (const start of v.sets) {
-      const paths = carries(start, exprEnd(code, start))
-      if (paths && !cleaned(v, paths)) add(v.name, v.index, paths)
+    for (const v of lets) {
+      const all = v.sets.map(({ start }) => carries(start, exprEnd(code, start))).filter(Boolean), paths = new Set(all.flatMap((x) => [...x]))
+      if (all.length && !cleaned(v, paths)) add(v.name, v.index, paths)
     }
     for (const m of allMatches(/\b(?:const|let|var)\s*\{([^{}]*)\}\s*(?::[^=;]*)?=\s*(?:await\s+)?/g, code)) {
       const start = m.index + m[0].length, paths = carries(start, exprEnd(code, start))
-      for (const x of paths ? allMatches(/(?:^|,)\s*([\w$]+)(?:\s*:\s*([\w$]+))?/g, m[1]) : []) if (paths.has(x[1])) add(x[2] ?? x[1], m.index, paths)
+      for (const x of paths ? allMatches(/(?:^|,)\s*([\w$]+)(?:\s*:\s*([\w$]+))?/g, m[1]) : []) if (paths.has(x[1]) && !cleaned({ name: x[2] ?? x[1], index: m.index }, paths)) add(x[2] ?? x[1], m.index, paths)
     }
     // 하나씩 모음: for (const q of quiz.questions) list.push(q)
     for (const m of allMatches(/(?<![\w$.])([\w$]+)\.(?:push|unshift)\s*\(/g, code)) {
       const start = m.index + m[0].length, end = closeOf(code, start - 1), paths = end > start ? carries(start, end) : null
       const d = paths && declarations(code).filter((x) => x.name === m[1] && x.index < m.index).pop()
-      if (d) add(m[1], d.index, paths)
+      if (d && !cleaned(d, paths)) add(m[1], d.index, paths)
     }
     for (const m of allMatches(/\b(?:const|let|var)\s*\[([^[\]]*)\]\s*=\s*await\s+Promise\.all\s*\(\s*\[/g, code)) {
       const start = m.index + m[0].length, names = m[1].split(',').map((x) => x.trim())
