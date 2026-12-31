@@ -122,7 +122,7 @@
 | `.claude/agents/` | 역할별 서브에이전트 7개 (planner, coder, evaluator, reviewer, tester, pedagogy-reviewer, harness-auditor) |
 | `.husky/pre-commit` | 커밋 전에 `verify.sh --full --strict`. REJECTED면 커밋을 막는다 |
 | `.github/workflows/harness.yml` | 푸시(main)와 PR에서 자체 테스트(Linux, Windows, macOS), 검증, 수업 앱 틀 빌드와 실행 확인(Linux, macOS) |
-| `.claude/tests/` | 검증 엔진, 훅, 수업 앱 틀의 자체 테스트(2026-12-31 기준 486개)와 빌드한 앱을 켜서 확인하는 `lesson-smoke.mjs` |
+| `.claude/tests/` | 검증 엔진, 훅, 수업 앱 틀의 자체 테스트(2026-12-31 기준 492개)와 빌드한 앱을 켜서 확인하는 `lesson-smoke.mjs` |
 | `.claude/skills/README.md` | 스킬 목록 |
 | `LICENSE` | MIT |
 
@@ -354,7 +354,7 @@ v4.0 뒤부터 2026-12-13까지의 변경은 이 문서에 이어 적지 않았�
 | 검사할 코드가 없을 때 | 파일을 하나도 검사하지 않고 APPROVED가 나오는 경우가 있었음 | SETUP_REQUIRED (합격이 아님) |
 | 훅 | 프롬프트마다 환경 진단과 전체 검증 | 고친 파일만 검사하고 문제가 있을 때만 알림 |
 | 체크포인트 | `git stash` | `refs/harness/checkpoints/`의 스냅숏 |
-| 자체 테스트와 CI | 없음 | 자체 테스트 486개, GitHub Actions 작업 3종 |
+| 자체 테스트와 CI | 없음 | 자체 테스트 492개, GitHub Actions 작업 3종 |
 | 형성평가 정답 공개 | 응답에 담지 못함 | 제출한 뒤, 답을 낸 문항만 |
 
 ---
@@ -413,6 +413,7 @@ v4.0 뒤부터 2026-12-13까지의 변경은 이 문서에 이어 적지 않았�
   - 다른 파일의 함수나 상수가 `{ id: q.id, correctChoiceId: q.correctChoiceId }`처럼 정답 필드를 골라 적은 목록을 만들고, API가 평가 유형을 확인하지 않은 채 그대로 응답할 때. 채점 결과와 모양이 같아 구별하지 못한다
   - 객체나 클래스의 메서드가 돌려준 문항(`quizService.getAll()`), 이름만으로 하는 일을 알 수 없는 함수를 거친 문항
   - 대괄호로 꺼낸 문항(`quiz["questions"]`), `Promise.all(quiz.questions.map(async …))`로 만든 목록
+  - 언어별로 나눈 문항 묶음을 번호로 고른 뒤 언어로 꺼낼 때(`units[step][lang]`). 문항 하나에서 언어별 글을 고른 것(`cards[step][lang]`)과 모양이 같아 구별하지 못한다
   - 정답 필드를 지우는 코드(`delete q.answer`, `q.answer = undefined`)가 같은 함수에 있을 때. 사본에서 지웠는지 구별하지 않으므로, 사본만 지우고 원본을 넘기면 놓친다
   - 가져온 컴포넌트가 어느 파일인지 찾지 못할 때(`tsconfig.json`의 `baseUrl`을 쓴 `components/Player`)
 - 검증 엔진에 폴더나 파일을 인자로 주면 그 밖의 파일은 읽지 않으므로, 다른 파일에서 가져온 문항을 알아보지 못한다. 인자 없이 돌린 전체 검사로 판정한다

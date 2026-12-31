@@ -701,7 +701,7 @@ const ITEM_CALLBACK = /^\s*[?!]?\.(?:map|flatMap|forEach|filter|find|some|every)
 const ARROW = /^(?:(?:React\.)?cache\(\s*|unstable_cache\(\s*)?(?:async\s*)?(?:\((?:[^()]|\([^()]*\))*\)|[\w$]+)\s*(?::[^=;]*)?=>\s*/
 
 // e 뒤에 이어 붙은 것 가운데 문항을 그대로 두는 것(! · [0] · .slice(0, 3) · .questions · ?? [])을 지난 위치
-const NTH = /^\s*(?:\d+|(?:[\w$]+\.)*(?:[in]|\w*(?:idx|index|num|number|no)))\s*$/i // 목록에서 하나를 고르는 번호
+const NTH = /^\s*(?:\d+|(?:[\w$]+\.)*(?:[in]|\w*(?:idx|index|num|number|no|step|cursor|pos|position|current|selected)))\s*$/i // 목록에서 하나를 고르는 번호
 const picksOne = (before, index) => /questions\s*(?:[?!]\.?)?\s*$/i.test(before) || NTH.test(index) // quiz.questions[step] · list[i]. units[params.unit] 은 묶음
 function keepsOn(code, e, paths, item = false) {
   for (;;) {
@@ -791,9 +791,9 @@ function questionLeaks(f, a, b, vars, schema) {
 
 // 데이터에 적힌 문항이 아니라, 다른 문항에서 골라 적은 것인가: { prompt: q.prompt, correctAnswerId: q.correctAnswerId } · { prompt, isCorrect: true }
 function pickedFrom(f, x) {
-  if (/^['"]?\s*(?:[,}]|:\s*(?!(?:true|false)\b)[A-Za-z_$])/.test(f.text.slice(x.index + x.what.length, x.index + x.what.length + 60))) return true
+  if (/^['"]?\s*(?:[,}]|:\s*(?!(?:true|false)\b|[A-Z][\w$]*\.[\w$]+\s*[,}])[A-Za-z_$])/.test(f.text.slice(x.index + x.what.length, x.index + x.what.length + 60))) return true // Choice.B 같은 상수는 데이터에 적은 정답
   const open = enclosing(f.code, x.index)
-  return splitAt(f.code, open + 1, closeOf(f.code, open), ',').some(([a, b]) => /^\s*(?:prompt|question|stem|text|label|content|problem|choices|options)\s*(?:$|:\s*[A-Za-z_$][\w$]*[?!]?\.\s*[\w$]+(?![\w$]|\s*\())/.test(f.code.slice(a, b)))
+  return splitAt(f.code, open + 1, closeOf(f.code, open), ',').some(([a, b]) => /^\s*(?:prompt|question|stem|text|label|content|problem|choices|options)\s*(?:$|:\s*[A-Za-z_$][\w$]*[?!]?\.\s*(?:prompt|question|stem|text|label|content|problem|title|choices|options)(?![\w$]|\s*\())/.test(f.code.slice(a, b)))
 }
 
 // [a,b) 의 식에 문항이 정답째 실리면 그 문항까지 가는 속성 이름들, 아니면 null
@@ -908,17 +908,27 @@ function findQuestions(f, ctx, { vars: out, known }) {
     }
     return (block === level ? !/(?:&&|\|\||\?)$/.test(head) : /\btry$/.test(head)) ? 'always' : ''
   }
+  // switch 의 모든 갈래에 대입이 있는가. default 가 있어야 하고, 다음 갈래로 이어지는 빈 case 와 throw 는 괜찮음
+  const allCases = (ats) => {
+    let open = enclosing(code, ats[0])
+    if (CASE.test(code.slice(Math.max(0, open - 80), open))) open = enclosing(code, open)
+    const labels = allMatches(/\b(?:case\b[^:\n]*|default\s*):/g, code.slice(open, closeOf(code, open))).map((m) => ({ at: open + m.index, end: open + m.index + m[0].length, name: m[0] })).filter((m) => enclosing(code, m.at) === open)
+    return labels.some((m) => m.name.startsWith('default')) && labels.every((m, i) => {
+      const to = labels[i + 1]?.at ?? closeOf(code, open), own = code.slice(m.end, to).trim()
+      return ats.some((at) => at > m.end && at < to) || (!own && i < labels.length - 1) || /^\{?\s*throw\b/.test(own)
+    })
+  }
   // 골라 담은 값을 다시 대입한 이름(list = list.map(…))은 문항으로 보지 않음. 조건이 붙으면 두 갈래에서 모두 바꿀 때만
   const cleaned = (d, paths) => lets.some((v) => {
     if (v.name !== d.name || v.index !== d.index) return false
     const self = { name: v.name, lo: 0, hi: code.length, paths }
     const sets = v.sets.map(({ at, start }) => {
       const end = exprEnd(code, start), empty = BENIGN.test(f.text.slice(start, end))
-      return { on: when(v, at), last: /\bdefault\s*:[^:]*$/.test(code.slice(Math.max(0, at - 400), at)), empty, clean: empty || !questionPaths(f, start, end, [...out, self, ...elements(self, start, end)], schema) }
+      return { on: when(v, at), at, empty, clean: empty || !questionPaths(f, start, end, [...out, self, ...elements(self, start, end)], schema) }
     })
     const every = (on) => sets.some((x) => x.on === on) && sets.every((x) => x.on !== on || x.clean)
     if (!sets.some((x) => x.clean && !x.empty)) return false
-    return sets.some((x) => x.on === 'always' && x.clean && !x.empty) || (every('if') && every('else')) || (every('case') && sets.some((x) => x.on === 'case' && x.last))
+    return sets.some((x) => x.on === 'always' && x.clean && !x.empty) || (every('if') && every('else')) || (every('case') && allCases(sets.filter((x) => x.on === 'case').map((x) => x.at)))
   })
   // 아래에 선언한 함수를 위에서 부르기도 하므로 새로 알아낸 것이 없을 때까지 되풀이함
   for (let size = -1, turn = 0; size !== out.length && turn < 5; turn++) {
