@@ -38,7 +38,11 @@ jobs:
   # 수업 앱 틀: 실제 Next.js 앱을 만들고, 틀마다 넣어서 검사·빌드한 뒤 켜서 동작을 봅니다.
   # 앱은 선생님이 받는 것과 같은 최신 create-next-app 으로 만듭니다. Next.js 가 바뀌어 틀이 깨지면 여기서 먼저 드러납니다.
   lesson-kit:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
