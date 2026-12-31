@@ -489,6 +489,13 @@ cases.push(
     ['한쪽 조건에서만 바꿈', from('quiz'), '  let list = quiz.questions\n  if (params.lang === "en") list = list.map((q) => ({ ...q, prompt: q.promptEn }))', '<Player questions={list} />'],
     ['한쪽 조건에서만 골라 담음', from('quiz'), '  let list = quiz.questions\n  if (params.safe) {\n    list = list.map(toPublic)\n  }', '<Player questions={list} />'],
     ['다른 갈래에서 원본을 대입', from('quiz'), '  let list\n  if (params.demo) list = samples.map((s) => s.id)\n  else list = quiz.questions', '<Player questions={list} />'],
+    ['잘라서 다시 대입', from('quiz'), '  let list = quiz.questions\n  list = list.slice(0, 5)', '<Player questions={list} />'],
+    ['있을 때만 섞어서 다시 대입', from('quiz'), '  let list = quiz.questions\n  if (list) list = shuffle(list)', '<Player questions={list} />'],
+    ['함수 안에서 걸러서 다시 대입', 'import { own } from "@/lib/own"', '', '<Player questions={own()} />', { 'src/lib/own.ts': 'export function own() {\n  let bank = [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }]\n  bank = bank.filter(Boolean)\n  return bank\n}\n' }],
+    ['switch 의 default 에서 바꾸지 않음', from('quiz'), '  let list = quiz.questions\n  switch (params.mode) {\n    case "exam":\n      list = list.map(toPublic)\n      break\n    default:\n      break\n  }', '<Player questions={list} />'],
+    ['고른 단원과 언어의 문항 묶음', 'import { units } from "@/lib/units"', '  const set = units[params.selected]\n  const locale = params.locale', '<Player questions={set[locale]} />', { 'src/lib/units.ts': 'export const units = { add: { ko: [{ prompt: "1+1?", choices: ["1", "2"], correctIndex: 1 }] } }\n' }],
+    ['switch 의 한 갈래는 바꾸지 않고 끝남', from('quiz'), '  let list = quiz.questions\n  switch (params.mode) {\n    case "SUMMATIVE":\n      break\n    default:\n      list = list.map(toPublic)\n  }', '<Player questions={list} />'],
+    ['단원과 언어로 고른 문항 묶음', 'import { units } from "@/lib/units"', '  const set = units[params.unit]\n  const locale = params.locale', '<Player questions={set[locale]} />', { 'src/lib/units.ts': 'export const units = { add: { ko: [{ prompt: "1+1?", choices: ["1", "2"], correctIndex: 1 }] } }\n' }],
     ['언어별 문항 묶음', 'import { banks } from "@/lib/banks"', '  const locale = params.locale', '<Player questions={banks[locale]} />', { 'src/lib/banks.ts': 'export const banks = { ko: [{ prompt: "1+1?", choices: ["1", "2"], correctIndex: 1 }] }\n' }],
     ['정답과 상관없는 지우기', from('quiz'), '  const search = new URLSearchParams(params)\n  search.delete("correctChoiceId")\n  const state = { correctChoiceId: "" }\n  state.correctChoiceId = null', '<Player questions={quiz.questions} q={String(search)} />'],
     ['조회 함수', 'import { findQuiz } from "@/lib/find"', '  const quiz = await findQuiz(params.id)', '<Player questions={quiz.questions} />', {
@@ -556,6 +563,17 @@ cases.push(
     ['시도하다 실패하면 빈 목록', from('quiz'), '  let list = quiz.questions\n  try {\n    list = list.map(toPublic)\n  } catch {\n    list = []\n  }', '<Player questions={list} />'],
     ['중괄호 없이 두 갈래에서 골라 담음', from('quiz'), '  let list = quiz.questions\n  if (params.level) list = list.filter((q) => q.level === params.level).map(toPublic)\n  else list = list.map(toPublic)', '<Player questions={list} />'],
     ['목록에서 언어로 고른 글', from('quiz'), '  const lang = params.lang', '<ul>{quiz.questions.map((q) => <Player key={q.id} prompt={q[lang]} />)}</ul>'],
+    ['타입을 단언하고 가림', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  return bank.questions.map((q) => {\n    const c = { no: 1, ...q };\n    (c as Draft).answer = undefined\n    return c\n  })\n}\n` }],
+    ['앞에 다른 필드가 있는 사본을 가림', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  return bank.questions.map((q) => {\n    const c = { no: 1, ...q }\n    c.answer = undefined\n    return c\n  })\n}\n` }],
+    ['한 갈래는 빈 목록', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  let list = bank.questions\n  if (level) list = list.map(toPublic)\n  else list = []\n  return list\n}\n` }],
+    ['switch 의 모든 갈래에서 골라 담음', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  let list = bank.questions\n  switch (level) {\n    case 1:\n      list = list.slice(0, 3).map(toPublic)\n      break\n    default:\n      list = list.map(toPublic)\n  }\n  return list\n}\n` }],
+    ['펼쳐서 다시 대입', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  let set = bank\n  set = { ...set, questions: set.questions.map((q) => ({ prompt: q.prompt })) }\n  return set\n}\n` }],
+    ['있을 때만 바꿈', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  let set = bank\n  if (set) set = toPublic(set)\n  return set\n}\n` }],
+    ['단계로 고른 문항에서 언어로 고른 글', from('quiz'), '  const locale = params.locale\n  const q = quiz.questions[0] ?? null', '<Player prompt={quiz.questions[params.step][locale]} next={q[locale]} />'],
+    ['이어진 case 와 오류를 던지는 갈래', from('quiz'), '  let list = quiz.questions\n  switch (params.mode) {\n    case "exam":\n    case "test":\n      list = list.slice(0, 3).map(toPublic)\n      break\n    case "none":\n      throw new Error("mode")\n    default:\n      list = list.map(toPublic)\n  }', '<Player questions={list} />'],
+    ['단계로 고른 카드에서 언어로 고른 글', 'import { cards } from "@/lib/cards"', '  const { step, lang } = params', '<Player text={cards[step][lang]} />', { 'src/lib/cards.ts': 'export const cards = [{ ko: "사과", en: "apple", prompt: "사과", choices: ["apple", "pear"], answer: 0 }]\n' }],
+    ['switch 의 갈래를 중괄호로 묶음', from('quiz'), '  let list = quiz.questions\n  switch (params.mode) {\n    case "exam": {\n      list = list.slice(0, 3).map(toPublic)\n      break\n    }\n    default: {\n      list = list.map(toPublic)\n    }\n  }', '<Player questions={list} />'],
+    ['변수에 담은 문항에서 언어로 고른 글', from('quiz'), '  const lang = params.lang\n  const q = quiz.questions[0]\n  const r = quiz.questions.find((x) => x.id === params.id)', '<Player prompt={q[lang]} next={r[lang]} />'],
     ['대괄호로 꺼낸 제목', from('quiz'), '', '<Player title={quiz["title"]} prompt={quiz.questions[0]["prompt"]} />'],
     ['정답 열을 뺀 조회 함수', 'import { findQuiz } from "@/lib/find"', '  const quiz = await findQuiz(params.id)', '<Player questions={quiz.questions} />', {
       'prisma/schema.prisma': 'enum T {\n  FORMATIVE\n}\nmodel Quiz {\n  id String @id\n  type T\n  questions Question[]\n}\nmodel Question {\n  id String @id\n  correctAnswerId String\n}\n',
@@ -570,3 +588,91 @@ for (const first of ['a', 'b']) cases.push({ name: `prop: 서로 import 하는 �
   'src/lib/b.ts': 'import { bank } from "./a"\nexport const helper = (n: number) => n\nexport function getB() {\n  return bank\n}\n',
   'src/app/page.tsx': `import { Player } from "@/components/Player"\n${first === 'a' ? 'import { size } from "@/lib/a"\nimport { getB } from "@/lib/b"' : 'import { getB } from "@/lib/b"\nimport { size } from "@/lib/a"'}\nexport default function Page() {\n  return <Player n={size()} questions={getB().questions} />\n}\n`,
 } })
+
+// ── 다른 파일에서 온 문항을 API 가 응답함 ──
+const gradeLib = `import { quiz } from "./quiz"
+export function gradeQuiz(quizId: string, answers: Answers) {
+  const results = quiz.questions.map((q) => ({ id: q.id, prompt: q.prompt, correctChoiceId: q.correctChoiceId, isCorrect: answers[q.id] === q.correctChoiceId }))
+  return { score: results.filter((r) => r.isCorrect).length, results }
+}
+`
+const serviceLib = `import { loadQuiz, quiz as bank } from "./quiz"
+const picked = (quiz: Quiz, answers: Answers) => quiz.questions.map((q) => ({ id: q.id, prompt: q.prompt, correctChoiceId: q.correctChoiceId, isCorrect: answers[q.id] === q.correctChoiceId }))
+export async function submitQuiz(quizId: string, answers: Answers) {
+  const quiz = await loadQuiz(quizId)
+  const score = picked(quiz, answers).filter((r) => r.isCorrect).length
+  if (quiz.type !== "FORMATIVE") return { score }
+  return { score, results: picked(quiz, answers) }
+}
+export function buildResults(quiz: Quiz, answers: Answers) {
+  return bank.questions.map((q) => ({ id: q.id, prompt: q.prompt, correctChoiceId: q.correctChoiceId, isCorrect: answers[q.id] === q.correctChoiceId }))
+}
+export function scoreQuestions() {
+  return bank.questions
+}
+export const items = bank.questions
+export function listItems() {
+  const items = bank.questions.map((q) => ({ id: q.id, prompt: q.prompt }))
+  return items
+}
+`
+const api = (expect, wrap = server) => ([name, imports, body, files = {}]) => ({ name: `응답: ${name}`, expect, pkg: next, files: {
+  'src/lib/quiz.ts': quizLib, 'src/lib/grade.ts': gradeLib, 'src/lib/service.ts': serviceLib, 'src/app/api/quiz/route.ts': `${imports}\n${wrap(body)}`, ...files,
+} })
+const formative = '    const body = await req.json()\n    const quiz = await loadQuiz(body.quizId)\n    const q = quiz.questions[body.index]\n    const isCorrect = q.correctChoiceId === body.choiceId\n    if (quiz.type !== "FORMATIVE") return Response.json({ ok: true })\n'
+cases.push(
+  ...[
+    ['함수 결과를 그대로', from('getQuiz'), '    return Response.json(getQuiz())'],
+    ['가져온 객체의 속성', from('quiz'), '    return Response.json(quiz.questions)'],
+    ['객체에 담은 속성', from('quiz'), '    return NextResponse.json({ title: quiz.title, questions: quiz.questions })'],
+    ['비동기 함수 결과의 속성', from('loadQuiz'), '    const quiz = await loadQuiz("add")\n    return Response.json({ questions: quiz.questions })'],
+    ['구조분해', from('getQuiz'), '    const { title, questions } = getQuiz()\n    return Response.json({ title, questions })'],
+    ['순서를 섞음', from('quiz'), '    return Response.json(shuffle(quiz.questions))'],
+    ['문항 하나', from('getQuestions'), '    const { index } = await req.json()\n    return Response.json(getQuestions()[index])'],
+    ['하나씩 펼침', from('quiz'), '    return Response.json(quiz.questions.map((q, i) => ({ ...q, no: i + 1 })))'],
+    ['문자열로 바꿔 응답', from('getQuiz'), '    return new Response(JSON.stringify(getQuiz()), { headers })'],
+    ['JSON 데이터의 속성', 'import data from "@/data/quiz.json"', '    return Response.json(data.questions)', { 'src/data/quiz.json': '{ "title": "덧셈", "questions": [{ "prompt": "1+1?", "choices": ["1", "2"], "answer": 1 }] }' }],
+    ['잘라서 다시 대입', from('quiz'), '    let list = quiz.questions\n    if (list) list = list.slice(0, 3)\n    return Response.json(list)'],
+    ['구조분해 기본값에 적힌 이름', from('quiz, getQuestions'), '    const { limit = getQuestions().length } = await req.json()\n    return Response.json(getQuestions().slice(0, limit))'],
+    ['가져온 목록을 구조분해 기본값에도 씀', 'import { bank } from "@/lib/bank"', '    const { limit = bank.length } = await req.json()\n    return Response.json(bank.slice(0, limit))', { 'src/lib/bank.ts': 'import { quiz } from "./quiz"\nexport const bank = quiz.questions\n' }],
+    ['번역한 글로 적은 문항 데이터', 'import { getBank } from "@/lib/bank"', '    return Response.json(getBank())', { 'src/lib/bank.ts': 'import { t, Choice } from "./i18n"\nconst bank = [{ prompt: t.q1, choices: ["1", "2"], answer: 1 }]\nexport function getBank() {\n  return bank\n}\n' }],
+    ['String.raw 로 적은 문항 데이터', 'import { getBank } from "@/lib/bank"', '    return Response.json(getBank())', { 'src/lib/bank.ts': 'import { t, Choice } from "./i18n"\nconst bank = [{ prompt: String.raw`1+1?`, choices: ["1", "2"], answer: 1 }]\nexport function getBank() {\n  return bank\n}\n' }],
+    ['상수로 적은 정답', 'import { getBank } from "@/lib/bank"', '    return Response.json(getBank())', { 'src/lib/bank.ts': 'import { t, Choice } from "./i18n"\nconst bank = [{ prompt: "1+1?", correctAnswerId: Choice.B }]\nexport function getBank() {\n  return bank\n}\n' }],
+    ['switch 의 한 갈래가 문항을 그대로 응답', from('quiz'), '    let list = quiz.questions\n    const { mode } = await req.json()\n    switch (mode) {\n      case "raw":\n        return Response.json(list)\n      case "exam":\n        list = list.slice(0, 3).map(toPublic)\n        break\n      default:\n        list = list.map(toPublic)\n    }\n    return Response.json(list)'],
+    ['switch 의 한 갈래가 문항을 펼쳐서 응답', from('quiz'), '    let list = quiz.questions\n    const { mode } = await req.json()\n    switch (mode) {\n      case "raw":\n        return Response.json({ items: [...list] })\n      default:\n        list = list.map(toPublic)\n    }\n    return Response.json(list)'],
+    ['switch 의 한 갈래가 조건이 맞을 때만 끝남', from('quiz'), '    let list = quiz.questions\n    const { mode } = await req.json()\n    switch (mode) {\n      case "count":\n        if (body.done) return Response.json({ ok: true })\n        break\n      case "exam":\n        list = list.slice(0, 3).map(toPublic)\n        break\n      default:\n        list = list.map(toPublic)\n    }\n    return Response.json(list)'],
+    ['data 에 담음', from('getQuiz'), '    return Response.json({ success: true, data: { quiz: getQuiz() } })'],
+    ['data 에 담은 정답 필드', from('getQuiz'), '    const q = getQuiz().questions[0]\n    return Response.json({ data: { id: q.id, correctAnswerId: q.correctAnswerId } })'],
+    ['채점하는 이름의 함수가 돌려준 문항', 'import { scoreQuestions } from "@/lib/service"', '    return Response.json(scoreQuestions())'],
+    ['형성평가라도 문항을 통째로', from('loadQuiz'), `${formative}    return Response.json({ isCorrect, questions: quiz.questions })`],
+    ['형성평가라도 다음 문항을 통째로', from('loadQuiz'), `${formative}    return Response.json({ isCorrect, next: quiz.questions[body.index + 1] })`],
+  ].map(api(['answer-exposure'])),
+  { name: '응답: 서버 액션 화살표 함수가 바로 돌려줌', expect: ['answer-exposure'], pkg: next, files: { 'src/lib/quiz.ts': quizLib, 'src/app/actions.ts': '"use server"\nimport { getQuiz } from "@/lib/quiz"\nexport const openQuiz = async () => getQuiz()\n' } },
+  { name: '응답: 서버 액션 함수를 감싸서 내보냄', expect: ['answer-exposure'], pkg: next, files: { 'src/lib/quiz.ts': quizLib, 'src/app/actions.ts': '"use server"\nimport { getQuiz } from "@/lib/quiz"\nasync function openImpl() {\n  return getQuiz()\n}\nexport const openQuiz = withAuth(openImpl)\n' } },
+  { name: '응답: 서버 액션이 함수 결과를 돌려줌', expect: ['answer-exposure'], pkg: next, files: { 'src/lib/quiz.ts': quizLib, 'src/app/actions.ts': '"use server"\nimport { getQuiz } from "@/lib/quiz"\nexport async function openQuiz() {\n  return getQuiz().questions\n}\n' } },
+  ...[
+    ['필드를 골라 담음', from('quiz'), '    return Response.json(quiz.questions.map((q) => ({ id: q.id, prompt: q.prompt, choices: q.choices })))'],
+    ['변수에 골라 담음', from('loadQuiz'), '    const quiz = await loadQuiz("add")\n    const questions = quiz.questions.map(({ correctChoiceId, hint, ...rest }) => rest)\n    return Response.json({ title: quiz.title, questions })'],
+    ['공개용 함수', from('getPublicQuestions'), '    return Response.json({ questions: getPublicQuestions() })'],
+    ['공개용으로 바꾸는 함수에 넘김', from('getQuiz'), '    return Response.json(toPublic(getQuiz()))'],
+    ['제목과 문항 수', from('getQuiz, countQuestions'), '    const quiz = getQuiz()\n    return Response.json({ title: quiz.title, total: quiz.questions.length, count: countQuestions() })'],
+    ['채점하고 점수만', `${from('quiz')}\nimport { gradeQuiz } from "@/lib/grade"`, '    const { answers } = await req.json()\n    const { score } = gradeQuiz(quiz.id, answers)\n    return Response.json({ score, total: quiz.questions.length })'],
+    ['형성평가 제출 뒤 채점 함수의 결과', `${from('loadQuiz')}\nimport { gradeQuiz } from "@/lib/grade"`, '    const body = await req.json()\n    const quiz = await loadQuiz(body.quizId)\n    const result = gradeQuiz(quiz.id, body.answers)\n    if (quiz.type !== "FORMATIVE") return Response.json({ score: result.score })\n    return Response.json(result)'],
+    ['형성평가 제출 뒤 공개', from('loadQuiz'), `${formative}    return Response.json({ isCorrect, correctChoiceId: q.correctChoiceId })`],
+    ['형성평가 제출 뒤 골라 담은 결과 목록', from('loadQuiz'), '    const body = await req.json()\n    const quiz = await loadQuiz(body.quizId)\n    const results = quiz.questions.map((q) => ({ id: q.id, prompt: q.prompt, correctChoiceId: q.correctChoiceId, isCorrect: q.correctChoiceId === body.answers[q.id] }))\n    if (quiz.type !== "FORMATIVE") return Response.json({ ok: true })\n    return Response.json({ results })'],
+    ['서비스 함수가 유형을 확인하고 공개', 'import { submitQuiz } from "@/lib/service"', '    const { quizId, answers } = await req.json()\n    return Response.json(await submitQuiz(quizId, answers))'],
+    ['유형을 확인한 뒤 결과를 만드는 함수', `${from('loadQuiz')}\n${'import { buildResults } from "@/lib/service"'}`, '    const { quizId, answers } = await req.json()\n    const quiz = await loadQuiz(quizId)\n    if (quiz.type !== "FORMATIVE") return Response.json({ ok: true })\n    return Response.json({ results: buildResults(quiz, answers) })'],
+    ['if 안에서 만든 결과를 밖에서 응답', from('loadQuiz'), '    const { quizId, answers } = await req.json()\n    const quiz = await loadQuiz(quizId)\n    let results = []\n    if (quiz.type === "FORMATIVE") {\n      results = quiz.questions.map((q) => ({ id: q.id, prompt: q.prompt, correctChoiceId: q.correctChoiceId, isCorrect: answers[q.id] === q.correctChoiceId }))\n    }\n    return Response.json({ results })'],
+    ['맞음 여부를 직접 적은 채점 결과', `${from('loadQuiz')}\n${'import { feedbackFor } from "@/lib/feedback"'}`, '    const { quizId, answers } = await req.json()\n    const quiz = await loadQuiz(quizId)\n    if (quiz.type !== "FORMATIVE") return Response.json({ ok: true })\n    return Response.json({ results: feedbackFor(answers) })', { 'src/lib/feedback.ts': 'import { quiz } from "./quiz"\nexport function feedbackFor(answers: Answers) {\n  const results = []\n  for (const q of quiz.questions) {\n    if (answers[q.id] === q.correctChoiceId) results.push({ id: q.id, prompt: q.prompt, isCorrect: true })\n    else results.push({ id: q.id, prompt: q.prompt, isCorrect: false, correctChoiceId: q.correctChoiceId })\n  }\n  return results\n}\n' }],
+    ['정답을 배열로 담은 채점 결과', `${from('loadQuiz')}\n${'import { feedbackFor } from "@/lib/feedback"'}`, '    const { quizId, answers } = await req.json()\n    const quiz = await loadQuiz(quizId)\n    if (quiz.type !== "FORMATIVE") return Response.json({ ok: true })\n    return Response.json({ results: feedbackFor(answers) })', { 'src/lib/feedback.ts': 'import { quiz } from "./quiz"\nexport function feedbackFor(answers: Answers) {\n  return quiz.questions.map((q) => ({ id: q.id, prompt: q.prompt, correctAnswerIds: [...q.correctAnswerIds] }))\n}\n' }],
+    ['정답을 글로 적은 채점 결과', `${from('loadQuiz')}\n${'import { feedbackFor } from "@/lib/feedback"'}`, '    const { quizId, answers } = await req.json()\n    const quiz = await loadQuiz(quizId)\n    if (quiz.type !== "FORMATIVE") return Response.json({ ok: true })\n    return Response.json({ results: feedbackFor(answers) })', { 'src/lib/feedback.ts': 'import { quiz } from "./quiz"\nexport function feedbackFor(answers: Answers) {\n  return quiz.questions.map(({ id, prompt, correctChoiceId }) => ({ id, prompt, correctAnswer: `${correctChoiceId}번` }))\n}\n' }],
+    ['switch 의 한 갈래가 먼저 끝남', from('quiz'), '    let list = quiz.questions\n    const { mode } = await req.json()\n    switch (mode) {\n      case "count": {\n        const total = list.length\n        return Response.json({ total, first: list.length > 0 })\n      }\n      case "none":\n        return new Response(null, { status: 400 })\n      case "old":\n        console.error(mode)\n        throw new Error("mode")\n      case "exam":\n        list = list.slice(0, 3).map(toPublic)\n        break\n      default:\n        list = list.map(toPublic)\n    }\n    return Response.json(list)'],
+    ['switch 의 한 갈래가 빈 목록을 응답', from('quiz'), '    let questions = quiz.questions\n    const { mode } = await req.json()\n    switch (mode) {\n      case "none":\n        return Response.json({ questions: [] })\n      default:\n        questions = questions.map(toPublic)\n    }\n    return Response.json({ questions })'],
+    ['낱말을 옮겨 적은 채점 결과', 'import { gradeWords } from "@/lib/words"', '    const { answers } = await req.json()\n    return Response.json(gradeWords(answers))', { 'src/lib/words.ts': 'import { quiz } from "./quiz"\nexport function gradeWords(answers: Answers) {\n  return quiz.questions.filter((q) => answers[q.id] === q.correctChoiceId).map((q) => ({ text: q.word, isCorrect: true }))\n}\n' }],
+    ['같은 이름의 다른 변수', 'import { listItems } from "@/lib/service"', '    return Response.json(listItems())'],
+    ['정답을 저장하고 id 만 응답', from('quiz'), '    const saved = await db.log.create({ data: { items: quiz.questions, first: { correctAnswerId: quiz.questions[0].correctAnswerId } } })\n    return Response.json({ data: { id: saved.id } })'],
+    ['조회 조건으로 넘김', from('quiz'), '    const saved = await db.attempt.create({ data: { snapshot: quiz.questions } })\n    return Response.json({ id: saved.id })'],
+  ].map(api([])),
+  { name: '응답: 교사용 API', expect: [], pkg: next, files: { 'src/lib/quiz.ts': quizLib, 'src/app/api/teacher/quiz/route.ts': `${from('getQuiz')}\n${server('    return Response.json(getQuiz())')}` } },
+)
+cases.push({ name: '응답: 서버 액션 파일의 내부 함수', expect: [], pkg: next, files: { 'src/lib/quiz.ts': quizLib, 'src/app/actions.ts': '"use server"\nimport { loadQuiz } from "@/lib/quiz"\nasync function findQuestion(quizId: string, id: string) {\n  const quiz = await loadQuiz(quizId)\n  return quiz.questions.find((q) => q.id === id)\n}\nconst openAll = async (quizId: string) => {\n  return loadQuiz(quizId)\n}\nexport async function checkOne(quizId: string, id: string, choice: string) {\n  try {\n    const q = await findQuestion(quizId, id)\n    const all = await openAll(quizId)\n    return { matched: q.correctChoiceId === choice, total: all.questions.length }\n  } catch {\n    return { matched: false, total: 0 }\n  }\n}\n' } })
