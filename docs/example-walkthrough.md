@@ -50,8 +50,8 @@ Claude가 `src/lesson/content.ts`에 문제를 채우고 표로 보여 줍니다
 ## 3. 열어 보기
 
 > **Claude (예시)**: 점검을 통과했어요. 브라우저에서 열어 보세요.
-> · 학생 화면: http://localhost:3000
-> · 선생님 화면: http://localhost:3000/teacher (암호: ○○○○○○○○)
+> · 학생 화면: http://127.0.0.1:3000
+> · 선생님 화면: http://127.0.0.1:3000/teacher (암호: ○○○○○○○○)
 
 <details>
 <summary>이때 Claude가 실행하는 명령</summary>
