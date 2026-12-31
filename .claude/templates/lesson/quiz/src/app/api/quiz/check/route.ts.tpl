@@ -1,5 +1,5 @@
 import { findQuestion, getQuiz, questionVersion } from "@/lesson/quiz";
-import { addRecord, explainStorageError } from "@/lesson/store";
+import { explainStorageError, saveAnswer, type Entry } from "@/lesson/store";
 import { cleanNickname, cleanText, readSent, refuseUnreadable } from "@/lesson/text";
 
 // 학생이 고른 답을 서버에서 채점합니다. 정답 번호는 내보내지 않습니다.
@@ -15,15 +15,12 @@ export async function POST(request: Request) {
     }
 
     const isCorrect = question.correctChoiceId === body.choiceId;
-    await addRecord({
-      kind: "quiz",
-      sid: cleanText(body.sid, 40),
-      nickname: cleanNickname(body.nickname),
-      questionId: question.id,
-      version: questionVersion(question),
-      correct: isCorrect,
-      at: Date.now(),
-    });
+    const version = questionVersion(question);
+    const record = { kind: "quiz", nickname: cleanNickname(body.nickname), questionId: question.id, version, correct: isCorrect, at: Date.now() };
+    // 결과에 쓰는 것만 남깁니다: 처음 낸 답(한 번에 맞혔는지)과, 다시 풀어 맞힌 답(끝내 풀었는지). 몇 번을 다시 풀어도 늘지 않습니다.
+    const entries: Entry[] = [{ slot: [question.id, version, "first"], keep: "first", record }];
+    if (isCorrect) entries.push({ slot: [question.id, version, "solved"], keep: "last", onlyIfTaken: true, record });
+    await saveAnswer(request, cleanText(body.sid, 40), entries);
 
     if (quiz.type !== "FORMATIVE") return Response.json({ received: true });
     return Response.json({ isCorrect, message: isCorrect ? question.explanation : question.hint });

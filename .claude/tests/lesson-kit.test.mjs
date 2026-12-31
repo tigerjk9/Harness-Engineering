@@ -273,6 +273,28 @@ test('틀: 학생 화면으로 보내는 문제 타입은 정답·힌트·설명
   for (const field of ['correctChoiceId', 'hint', 'explanation']) assert.match(type, new RegExp(`${field}\\?: never`))
 })
 
+test('code: 선생님이 정한 암호가 8자보다 짧으면 알려 주되, 암호는 그대로 보여 준다', () => {
+  const root = project()
+  kit(root, 'add', 'quiz', '--no-install')
+  assert.equal(kit(root, 'code').err, '')
+  assert.equal(JSON.parse(kit(root, 'status').out).teacherCodeShort, false)
+  writeFileSync(path.join(root, '.env.local'), 'TEACHER_CODE=1234\n')
+  const { code, out, err } = kit(root, 'code')
+  assert.deepEqual([code, out], [0, '1234\n'], '표준 출력에는 암호만 나온다')
+  assert.match(err, /8자보다 짧아/)
+  assert.equal(JSON.parse(kit(root, 'status').out).teacherCodeShort, true)
+  rmSync(root, { recursive: true, force: true })
+})
+
+test('틀: 학생이 답을 내는 곳은 모두 자리를 정해 저장한다', () => {
+  // 자리가 없으면 한 학생이 여러 번 보내 응답 자리를 다 채울 수 있다
+  for (const [kind, rel] of [['quiz', 'quiz/check'], ['ticket', 'ticket'], ['poll', 'opinion']]) {
+    const source = readFileSync(path.join(TEMPLATES, kind, 'src/app/api', rel, 'route.ts.tpl'), 'utf8')
+    assert.match(source, /await saveAnswer\(request, cleanText\(body\.sid, 40\), /, kind)
+    assert.match(source, /slot: \[/, kind)
+  }
+})
+
 test('틀: 문제 순서는 학생마다 다르고 같은 학생에게는 늘 같다', async () => {
   // 타입 표시만 걷어 내면 그대로 도는 파일이라, 틀에 든 코드를 그대로 불러 확인한다
   const source = readFileSync(path.join(TEMPLATES, 'quiz/src/lesson/order.ts.tpl'), 'utf8')
