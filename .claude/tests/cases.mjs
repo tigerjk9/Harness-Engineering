@@ -485,6 +485,12 @@ cases.push(
     ['하나씩 모음', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  const list = []\n  for (const q of quiz.questions) list.push(q)\n  return list\n}\n` }],
     ['조건이 맞을 때만 골라 담음', from('quiz'), '  let list = quiz.questions\n  if (params.level) list = byLevel(list, params.level)', '<Player list={list} />'],
     ['lodash 로 섞음', from('quiz'), '', '<Player list={_.shuffle(quiz.questions)} more={seededShuffle(quiz.questions, 3)} />'],
+    ['다른 필드만 바꿔 다시 대입', from('quiz'), '  let list = quiz.questions\n  list = list.map((q) => ({ ...q, prompt: q.promptEn }))', '<Player questions={list} />'],
+    ['한쪽 조건에서만 바꿈', from('quiz'), '  let list = quiz.questions\n  if (params.lang === "en") list = list.map((q) => ({ ...q, prompt: q.promptEn }))', '<Player questions={list} />'],
+    ['한쪽 조건에서만 골라 담음', from('quiz'), '  let list = quiz.questions\n  if (params.safe) {\n    list = list.map(toPublic)\n  }', '<Player questions={list} />'],
+    ['다른 갈래에서 원본을 대입', from('quiz'), '  let list\n  if (params.demo) list = samples.map((s) => s.id)\n  else list = quiz.questions', '<Player questions={list} />'],
+    ['언어별 문항 묶음', 'import { banks } from "@/lib/banks"', '  const locale = params.locale', '<Player questions={banks[locale]} />', { 'src/lib/banks.ts': 'export const banks = { ko: [{ prompt: "1+1?", choices: ["1", "2"], correctIndex: 1 }] }\n' }],
+    ['정답과 상관없는 지우기', from('quiz'), '  const search = new URLSearchParams(params)\n  search.delete("correctChoiceId")\n  const state = { correctChoiceId: "" }\n  state.correctChoiceId = null', '<Player questions={quiz.questions} q={String(search)} />'],
     ['조회 함수', 'import { findQuiz } from "@/lib/find"', '  const quiz = await findQuiz(params.id)', '<Player questions={quiz.questions} />', {
       'prisma/schema.prisma': 'enum T {\n  FORMATIVE\n}\nmodel Quiz {\n  id String @id\n  type T\n  questions Question[]\n}\nmodel Question {\n  id String @id\n  correctAnswerId String\n}\n',
       'src/lib/find.ts': 'import { db } from "@/lib/db"\nexport function findQuiz(id: string) {\n  return db.quiz.findUnique({ where: { id }, include: { questions: true } })\n}\n' }],
@@ -547,6 +553,9 @@ cases.push(
     ['정답 없이 섞는 함수', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nconst set = { questions: [{ prompt: "1+1?", choices: [{ text: "1", isCorrect: false }, { text: "2", isCorrect: true }] }] }\nexport function own(level: number) {\n  return shuffleWithoutAnswerKey(bank.questions)\n}\n` }],
     ['정답 자리를 글자로 가림', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nconst set = { questions: [{ prompt: "1+1?", choices: [{ text: "1", isCorrect: false }, { text: "2", isCorrect: true }] }] }\nexport function own(level: number) {\n  return bank.questions.map((q) => ({ ...q, answer: "?" }))\n}\n` }],
     ['언어로 고른 글', from('quiz'), '  const lang = params.lang', '<Player prompt={quiz.questions[0][lang]} />'],
+    ['시도하다 실패하면 빈 목록', from('quiz'), '  let list = quiz.questions\n  try {\n    list = list.map(toPublic)\n  } catch {\n    list = []\n  }', '<Player questions={list} />'],
+    ['중괄호 없이 두 갈래에서 골라 담음', from('quiz'), '  let list = quiz.questions\n  if (params.level) list = list.filter((q) => q.level === params.level).map(toPublic)\n  else list = list.map(toPublic)', '<Player questions={list} />'],
+    ['목록에서 언어로 고른 글', from('quiz'), '  const lang = params.lang', '<ul>{quiz.questions.map((q) => <Player key={q.id} prompt={q[lang]} />)}</ul>'],
     ['대괄호로 꺼낸 제목', from('quiz'), '', '<Player title={quiz["title"]} prompt={quiz.questions[0]["prompt"]} />'],
     ['정답 열을 뺀 조회 함수', 'import { findQuiz } from "@/lib/find"', '  const quiz = await findQuiz(params.id)', '<Player questions={quiz.questions} />', {
       'prisma/schema.prisma': 'enum T {\n  FORMATIVE\n}\nmodel Quiz {\n  id String @id\n  type T\n  questions Question[]\n}\nmodel Question {\n  id String @id\n  correctAnswerId String\n}\n',

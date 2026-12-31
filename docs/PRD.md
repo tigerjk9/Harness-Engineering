@@ -122,7 +122,7 @@
 | `.claude/agents/` | 역할별 서브에이전트 7개 (planner, coder, evaluator, reviewer, tester, pedagogy-reviewer, harness-auditor) |
 | `.husky/pre-commit` | 커밋 전에 `verify.sh --full --strict`. REJECTED면 커밋을 막는다 |
 | `.github/workflows/harness.yml` | 푸시(main)와 PR에서 자체 테스트(Linux, Windows, macOS), 검증, 수업 앱 틀 빌드와 실행 확인(Linux, macOS) |
-| `.claude/tests/` | 검증 엔진, 훅, 수업 앱 틀의 자체 테스트(2026-12-31 기준 422개)와 빌드한 앱을 켜서 확인하는 `lesson-smoke.mjs` |
+| `.claude/tests/` | 검증 엔진, 훅, 수업 앱 틀의 자체 테스트(2026-12-31 기준 431개)와 빌드한 앱을 켜서 확인하는 `lesson-smoke.mjs` |
 | `.claude/skills/README.md` | 스킬 목록 |
 | `LICENSE` | MIT |
 
@@ -353,7 +353,7 @@ v4.0 뒤부터 2026-12-13까지의 변경은 이 문서에 이어 적지 않았�
 | 검사할 코드가 없을 때 | 파일을 하나도 검사하지 않고 APPROVED가 나오는 경우가 있었음 | SETUP_REQUIRED (합격이 아님) |
 | 훅 | 프롬프트마다 환경 진단과 전체 검증 | 고친 파일만 검사하고 문제가 있을 때만 알림 |
 | 체크포인트 | `git stash` | `refs/harness/checkpoints/`의 스냅숏 |
-| 자체 테스트와 CI | 없음 | 자체 테스트 422개, GitHub Actions 작업 3종 |
+| 자체 테스트와 CI | 없음 | 자체 테스트 431개, GitHub Actions 작업 3종 |
 | 형성평가 정답 공개 | 응답에 담지 못함 | 제출한 뒤, 답을 낸 문항만 |
 
 ---
