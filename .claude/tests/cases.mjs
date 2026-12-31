@@ -399,3 +399,154 @@ export const cases = [
     ['형성평가가 아닌 갈래에서도 모음', 'const results = []\n    for (const q of quiz.questions) {\n      const isCorrect = q.correctAnswerId === answers[q.id]\n      if (quiz.type === "FORMATIVE") results.push({ id: q.id, isCorrect })\n      else results.push({ id: q.id, isCorrect, n: 1 })\n    }\n    return Response.json({ results })'],
   ].map(([name, body]) => ({ name: `push 로 모은 채점 결과: ${name}`, expect: ['answer-exposure'], pkg: next, files: { 'src/app/api/submit/route.ts': server(`${load}    ${body}`) } })),
 ]
+
+// ── 다른 파일에서 온 문항을 클라이언트 컴포넌트로 넘김 ──
+const quizLib = `const one = { id: "q1", prompt: "1+1?", choices: [{ id: "a", text: "2" }, { id: "b", text: "3" }], correctChoiceId: "a", hint: "손가락" }
+export const quiz = { type: "FORMATIVE", title: "덧셈", questions: [{ id: "q1", prompt: "1+1?", choices: [{ id: "a", text: "2" }, { id: "b", text: "3" }], correctChoiceId: "a", hint: "손가락" }] }
+export const quizzes = { add: { title: "덧셈", questions: [{ id: "q1", prompt: "1+1?", choices: ["1", "2"], correctIndex: 1 }] } }
+export function getQuiz() {
+  return quiz
+}
+export const getQuestions = () => quiz.questions
+export async function loadQuiz(id: string) {
+  const found = quizzes[id]
+  return found
+}
+export const loadCached = cache(async (id: string) => {
+  return { quiz: await loadQuiz(id), user: null }
+})
+export function getFirst() {
+  return one
+}
+export function getPublicQuestions() {
+  return quiz.questions.map((q) => ({ id: q.id, prompt: q.prompt, choices: q.choices }))
+}
+export function grade(answer: string) {
+  const isCorrect = quiz.questions[0].correctChoiceId === answer
+  return { isCorrect, message: "잘했어요" }
+}
+export function countQuestions() {
+  return quiz.questions.length
+}
+`
+const player = `${client}export function Player(props: P) {\n  return <p>{props.title}</p>\n}\n`
+const propPage = (expect) => ([name, imports, body, jsx, files = {}]) => ({ name: `prop: ${name}`, expect, pkg: next, files: {
+  'src/lib/quiz.ts': quizLib,
+  'src/components/Player.tsx': player,
+  'src/app/quiz/page.tsx': `import { Player } from "@/components/Player"\n${imports}\nexport default async function Page({ params }: P) {\n${body}\n  return ${jsx}\n}\n`,
+  ...files,
+} })
+const from = (names) => `import { ${names} } from "@/lib/quiz"`
+cases.push(
+  ...[
+    ['가져온 객체의 속성', from('quiz'), '', '<Player questions={quiz.questions} />'],
+    ['동기 함수 결과의 속성', from('getQuiz'), '  const quiz = getQuiz()', '<Player questions={quiz.questions} />'],
+    ['함수 결과를 바로', from('getQuestions'), '', '<Player questions={getQuestions()} />'],
+    ['함수 결과의 속성을 바로', from('getQuiz'), '', '<Player questions={getQuiz().questions} />'],
+    ['함수 결과를 통째로', from('getQuiz'), '  const quiz = getQuiz()', '<Player quiz={quiz} />'],
+    ['비동기 함수 결과', from('loadQuiz'), '  const quiz = await loadQuiz(params.id)', '<Player questions={quiz.questions} />'],
+    ['괄호로 묶은 await', from('loadQuiz'), '', '<Player questions={(await loadQuiz(params.id)).questions} />'],
+    ['없을 때의 기본값', from('loadQuiz'), '  const quiz = await loadQuiz(params.id)', '<Player questions={quiz?.questions ?? []} />'],
+    ['cache 로 감싼 함수', from('loadCached'), '  const data = await loadCached(params.id)', '<Player questions={data.quiz.questions} />'],
+    ['구조분해', from('getQuiz'), '  const { questions, title } = getQuiz()', '<Player title={title} questions={questions} />'],
+    ['이름을 바꾼 구조분해', from('getQuiz'), '  const { questions: list } = getQuiz()', '<Player questions={list} />'],
+    ['이름을 바꾼 import', from('getQuiz as read'), '  const quiz = read()', '<Player questions={quiz.questions} />'],
+    ['변수에 옮겨 담음', from('quiz'), '  const list = quiz.questions', '<Player questions={list} />'],
+    ['순서를 섞음', from('quiz') + '\nimport { shuffle } from "@/lib/shuffle"', '', '<Player questions={shuffle(quiz.questions, params.id)} />'],
+    ['복사해서 정렬', from('quiz'), '', '<Player questions={[...quiz.questions].sort(byId)} />'],
+    ['일부만 거름', from('quiz'), '', '<Player questions={quiz.questions.filter((q) => q.id !== "q9")} />'],
+    ['문항 하나', from('quiz'), '  const n = Number(params.n)', '<Player question={quiz.questions[n]} />'],
+    ['목록에서 하나씩', from('quiz'), '', '<ul>{quiz.questions.map((q) => <Player key={q.id} question={q} />)}</ul>'],
+    ['하나씩 펼쳐서', from('getQuiz'), '  const quiz = getQuiz()', '<ul>{quiz.questions.map((q) => <Player key={q.id} {...q} />)}</ul>'],
+    ['통째로 펼친 새 객체', from('quiz'), '  const list = quiz.questions.map((q) => ({ ...q, no: 1 }))', '<Player questions={list} />'],
+    ['같은 파일의 상수를 돌려주는 함수', from('getFirst'), '', '<Player question={getFirst()} />'],
+    ['모음 파일을 거친 import', 'import { getQuiz } from "@/lib"', '  const quiz = getQuiz()', '<Player questions={quiz.questions} />', { 'src/lib/index.ts': 'export { getQuiz } from "./quiz"\n' }],
+    ['전부 내보내는 모음 파일', 'import { quiz } from "@/lib"', '', '<Player questions={quiz.questions} />', { 'src/lib/index.ts': 'export * from "./quiz"\n' }],
+    ['기본 내보내기', 'import data from "@/lib/data"', '', '<Player questions={data.questions} />', { 'src/lib/data.ts': 'const data = { questions: [{ prompt: "1+1?", choices: ["1", "2"], correctIndex: 1 }] }\nexport default data\n' }],
+    ['Promise.all', from('loadQuiz, countQuestions'), '  const [n, quiz] = await Promise.all([countQuestions(), loadQuiz(params.id)])', '<Player total={n} quiz={quiz} />'],
+    ['있을 때만', from('getQuiz'), '  const quiz = getQuiz()', '<Player questions={quiz && quiz.questions} />'],
+    ['배열 복사', from('quiz'), '', '<Player questions={Array.from(quiz.questions)} />'],
+    ['전부 가져온 import', 'import * as data from "@/lib/quiz"', '', '<Player questions={data.quiz.questions} quiz={data.getQuiz()} />'],
+    ['모음 파일을 거친 컴포넌트', from('getQuiz') + '\nimport { Card } from "@/components"', '', '<Card quiz={getQuiz()} />', { 'src/components/index.ts': 'export { Sheet } from "./Sheet"\nexport * from "./Card"\n', 'src/components/Card.tsx': `${client}export function Card(props: P) {\n  return <p>{props.title}</p>\n}\n`, 'src/components/Sheet.tsx': 'export function Sheet({ quiz }: P) {\n  return <p>{quiz.title}</p>\n}\n' }],
+    ['JSON 데이터', 'import data from "@/data/quiz.json"', '', '<Player questions={data.questions} />', { 'src/data/quiz.json': '{ "title": "덧셈", "questions": [{ "prompt": "1+1?", "choices": ["1", "2"], "answer": 1 }] }' }],
+    ['보기에 든 정답 여부', 'import { getSet } from "@/lib/set"', '  const set = getSet()', '<Player choices={set.questions[0].choices} />', { 'src/lib/set.ts': 'const set = { questions: [{ prompt: "1+1?", choices: [{ text: "1", isCorrect: false }, { text: "2", isCorrect: true }] }] }\nexport function getSet() {\n  return set\n}\n' }],
+    ['타입 단언', from('getQuiz'), '  const quiz = getQuiz() as Quiz', '<Player questions={quiz.questions} />'],
+    ['느낌표', from('getQuiz'), '  const quiz = getQuiz()!', '<Player questions={quiz.questions} />'],
+    ['없으면 notFound', from('loadQuiz'), '  const quiz = (await loadQuiz(params.id)) ?? notFound()', '<Player questions={quiz.questions} />'],
+    ['나중에 대입', from('loadQuiz'), '  let quiz = null\n  try {\n    quiz = await loadQuiz(params.id)\n  } catch {\n    return null\n  }', '<Player questions={quiz.questions} />'],
+    ['괄호로 묶은 기본값', from('quiz'), '', '<Player questions={(quiz.questions ?? []).slice(0, 3)} />'],
+    ['섞은 뒤 자름', from('quiz'), '', '<Player questions={shuffle(quiz.questions, 7).slice(0, 3)} />'],
+    ['조건에 따라', from('quiz'), '', '<Player questions={(params.id ? quiz.questions : []).slice(0, 3)} />'],
+    ['늦게 불러오는 컴포넌트', from('quiz') + '\nconst Late = dynamic(() => import("@/components/Player"))', '', '<Late questions={quiz.questions} />'],
+    ['펼치고 다른 필드만 바꿈', 'import { own } from "@/lib/own"', '', '<Player quiz={own()} />', { 'src/lib/own.ts': `import { quiz, quizzes } from "./quiz"\nexport function own() {\n  return { ...quiz, title: "새 제목" }\n}\n` }],
+    ['펼친 뒤 문항을 그대로 다시 넣음', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  const questions = quiz.questions.filter((q) => q.id)\n  return { ...quiz, questions }\n}\n` }],
+    ['다른 정답 이름으로 옮겨 적음', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  return bank.questions.map((q) => ({ ...q, correctIndex: q.answer }))\n}\n` }],
+    ['정답이 아닌 필드를 가림', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  return bank.questions.map((q) => ({ ...q, isCorrect: undefined }))\n}\n` }],
+    ['사본만 지우고 원본을 돌려줌', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  const safe = structuredClone(bank)\n  for (const q of safe.questions) delete q.answer\n  return bank\n}\n` }],
+    ['하나씩 모음', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  const list = []\n  for (const q of quiz.questions) list.push(q)\n  return list\n}\n` }],
+    ['조건이 맞을 때만 골라 담음', from('quiz'), '  let list = quiz.questions\n  if (params.level) list = byLevel(list, params.level)', '<Player list={list} />'],
+    ['lodash 로 섞음', from('quiz'), '', '<Player list={_.shuffle(quiz.questions)} more={seededShuffle(quiz.questions, 3)} />'],
+    ['조회 함수', 'import { findQuiz } from "@/lib/find"', '  const quiz = await findQuiz(params.id)', '<Player questions={quiz.questions} />', {
+      'prisma/schema.prisma': 'enum T {\n  FORMATIVE\n}\nmodel Quiz {\n  id String @id\n  type T\n  questions Question[]\n}\nmodel Question {\n  id String @id\n  correctAnswerId String\n}\n',
+      'src/lib/find.ts': 'import { db } from "@/lib/db"\nexport function findQuiz(id: string) {\n  return db.quiz.findUnique({ where: { id }, include: { questions: true } })\n}\n' }],
+  ].map(propPage(['answer-exposure'])),
+  ...[
+    ['필드를 골라 담음', from('quiz'), '', '<Player questions={quiz.questions.map((q) => ({ id: q.id, prompt: q.prompt, choices: q.choices }))} />'],
+    ['변수에 골라 담음', from('getQuiz'), '  const quiz = getQuiz()\n  const list = quiz.questions.map((q) => ({ id: q.id, prompt: q.prompt }))', '<Player questions={list} />'],
+    ['복사한 뒤 골라 담음', from('quiz'), '', '<Player questions={[...quiz.questions].sort(byId).map((q) => ({ id: q.id, prompt: q.prompt }))} />'],
+    ['섞은 뒤 골라 담음', from('quiz') + '\nimport { shuffle } from "@/lib/shuffle"', '', '<Player questions={shuffle(quiz.questions, params.id).map((q) => ({ id: q.id, prompt: q.prompt }))} />'],
+    ['정답을 빼고 나머지', from('quiz'), '  const list = quiz.questions.map(({ correctChoiceId, hint, ...rest }) => rest)', '<Player questions={list} />'],
+    ['공개용 함수', from('getPublicQuestions'), '  const list = getPublicQuestions()', '<Player questions={list} />'],
+    ['공개용으로 바꾸는 함수에 넘김', from('quiz') + '\nimport { toPublic } from "@/lib/public"', '', '<Player questions={toPublic(quiz.questions)} />'],
+    ['정답이 없는 속성', from('getQuiz'), '  const quiz = getQuiz()', '<Player title={quiz.title} type={quiz.type} />'],
+    ['정답이 없는 속성의 구조분해', from('getQuiz'), '  const { title, questions } = getQuiz()', '<Player title={title} total={questions.length} />'],
+    ['문항 수', from('quiz, countQuestions'), '', '<Player total={quiz.questions.length} count={countQuestions()} />'],
+    ['문항의 글', from('quiz'), '  const first = quiz.questions[0]', '<Player prompt={first.prompt} choices={first.choices} />'],
+    ['채점 결과', from('grade'), '  const result = grade(params.answer)', '<Player result={result} />'],
+    ['함수를 부르지 않고 이름만 같은 속성', from('getQuiz'), '  const quiz = getQuiz()', '<Player a11y={{ questions: quiz.title }} />'],
+    ['서버 컴포넌트에 넘김', from('quiz') + '\nimport { Sheet } from "@/components/Sheet"', '', '<Sheet questions={quiz.questions} />', { 'src/components/Sheet.tsx': 'export function Sheet({ questions }: P) {\n  return <p>{questions.length}</p>\n}\n' }],
+    ['모음 파일을 거친 서버 컴포넌트', from('getQuiz') + '\nimport { Sheet } from "@/components"', '', '<Sheet quiz={getQuiz()} />', { 'src/components/index.ts': 'export { Player } from "./Player"\nexport { Sheet } from "./Sheet"\n', 'src/components/Sheet.tsx': 'export function Sheet({ quiz }: P) {\n  return <p>{quiz.title}</p>\n}\n' }],
+    ['Promise.all 의 다른 자리', from('loadQuiz, countQuestions'), '  const [n, quiz] = await Promise.all([countQuestions(), loadQuiz(params.id)])', '<Player total={n} title={quiz.title} />'],
+    ['같은 파일의 서버 컴포넌트에 넘김', from('quiz') + '\nfunction Sheet({ questions }: P) {\n  return <p>{questions.length}</p>\n}', '', '<Sheet questions={quiz.questions} />'],
+    ['정답이 없는 JSON 데이터', 'import data from "@/data/unit.json"', '', '<Player items={data.items} />', { 'src/data/unit.json': '{ "items": [{ "title": "덧셈", "page": 3 }] }' }],
+    ['괄호로 묶은 기본값 뒤에서 골라 담음', from('quiz'), '', '<Player list={(quiz.questions || []).map((q) => ({ id: q.id, prompt: q.prompt }))} total={(quiz.questions ?? []).length} />'],
+    ['변수의 기본값 뒤에서 골라 담음', from('getQuiz'), '  const quiz = getQuiz()\n  const list = (quiz.questions ?? []).map((q) => ({ id: q.id, prompt: q.prompt }))', '<Player list={list} />'],
+    ['조건에 따라 고른 뒤 골라 담음', from('quiz'), '', '<Player list={(params.id ? quiz.questions : []).map((q) => ({ id: q.id }))} />'],
+    ['정답을 뺀 것을 섞음', from('quiz'), '', '<Player list={shuffle(quiz.questions.map(({ correctChoiceId, ...rest }) => rest))} />'],
+    ['골라 담은 것을 섞음', 'import { own } from "@/lib/own"', '', '<Player list={own()} />', { 'src/lib/own.ts': `import { quiz, quizzes } from "./quiz"\nexport function own() {\n  return shuffle(quiz.questions.map((q) => ({ id: q.id, prompt: q.prompt })), 3)\n}\n` }],
+    ['복사하면서 골라 담음', from('quiz'), '', '<Player list={Array.from(quiz.questions, (q) => ({ id: q.id, prompt: q.prompt }))} />'],
+    ['개수만 넘긴 섞기', from('quiz'), '', '<Player order={shuffleOrder(quiz.questions.length)} />'],
+    ['펼치고 문항을 바꿈', 'import { own } from "@/lib/own"', '', '<Player quiz={own()} />', { 'src/lib/own.ts': `import { quiz, quizzes } from "./quiz"\nexport function own() {\n  return { ...quiz, questions: quiz.questions.map((q) => ({ id: q.id, prompt: q.prompt })) }\n}\n` }],
+    ['정답을 undefined 로 가림', 'import { own } from "@/lib/own"', '', '<Player list={own()} />', { 'src/lib/own.ts': `import { quiz, quizzes } from "./quiz"\nexport function own() {\n  return quiz.questions.map((q) => ({ ...q, correctChoiceId: undefined }))\n}\n` }],
+    ['골라 담고 정답은 null', 'import { own } from "@/lib/own"', '', '<Player list={own()} />', { 'src/lib/own.ts': `import { quiz, quizzes } from "./quiz"\nexport function own() {\n  return quiz.questions.map((q) => ({ id: q.id, prompt: q.prompt, correctChoiceId: null }))\n}\n` }],
+    ['정답을 delete 로 지움', 'import { own } from "@/lib/own"', '', '<Player list={own()} />', { 'src/lib/own.ts': `import { quiz, quizzes } from "./quiz"\nexport function own() {\n  const list = quiz.questions.map((q) => ({ ...q }))\n  list.forEach((q) => delete q.correctChoiceId)\n  return list\n}\n` }],
+    ['골라 담아 다시 대입', from('quiz'), '  let list = quiz.questions\n  list = list.map((q) => ({ id: q.id, prompt: q.prompt }))', '<Player list={list} />'],
+    ['맞음 여부만 담은 결과', 'import { own } from "@/lib/own"', '', '<Player list={own(params.answers)} />', { 'src/lib/own.ts': `import { quiz, quizzes } from "./quiz"\nexport function own(answers: Answers) {\n  return quiz.questions.map((q) => ({ id: q.id, prompt: q.prompt, isCorrect: answers[q.id] === q.correctChoiceId }))\n}\n` }],
+    ['배열로 묶어 제목만', 'import { own } from "@/lib/own"', '', '<Player titles={own()} />', { 'src/lib/own.ts': `import { quiz, quizzes } from "./quiz"\nexport function own() {\n  return [quiz].map((z) => z.title)\n}\n` }],
+    ['화살표로 쓴 서버 컴포넌트', from('quiz') + '\nconst Sheet = ({ questions }: P) => (\n  <p>{questions.length}</p>\n)', '', '<Sheet questions={quiz.questions} />'],
+    ['감싼 서버 컴포넌트', from('quiz') + '\nconst Sheet = memo(Base)', '', '<Sheet questions={quiz.questions} />'],
+    ['찾을 수 없는 컴포넌트', from('quiz') + '\nimport { Sheet } from "components/Sheet"', '', '<Sheet questions={quiz.questions} />'],
+    ['펼친 뒤 같은 이름의 변수로 바꿈', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  const questions = quiz.questions.map((q) => ({ id: q.id, prompt: q.prompt }))\n  return { ...quiz, total: 1, questions }\n}\n` }],
+    ['변수에 펼친 뒤 바꿈', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  const questions = quiz.questions.map((q) => ({ id: q.id, prompt: q.prompt }))\n  const d = { ...quiz, questions }\n  return d\n}\n` }],
+    ['answer 를 undefined 로 가림', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  return bank.questions.map((q) => ({ ...q, answer: undefined }))\n}\n` }],
+    ['answer 를 null 로 가림', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  return bank.questions.map((q) => ({ ...q, answer: null }))\n}\n` }],
+    ['answer 를 -1 로 가림', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  return bank.questions.map((q) => ({ ...q, answer: -1 }))\n}\n` }],
+    ['answer 를 delete 로 지움', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  const list = structuredClone(bank.questions)\n  list.forEach((q) => delete q.answer)\n  return list\n}\n` }],
+    ['반복문에서 answer 를 가림', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  const list = structuredClone(bank.questions)\n  for (const q of list) q.answer = undefined\n  return list\n}\n` }],
+    ['타입을 단언하고 지움', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  const list = structuredClone(bank.questions)\n  for (const q of list) delete (q as Draft).answer\n  return list\n}\n` }],
+    ['이름에 shuffle 이 든 공개용 함수', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  return shuffleWithoutAnswers(bank.questions)\n}\n` }],
+    ['골라 담아 모음', 'import { own } from "@/lib/own"', '', '<Player quiz={own(1)} />', { 'src/lib/own.ts': `import { quiz } from "./quiz"\nconst bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], answer: 1 }] }\nexport function own(level: number) {\n  const list = []\n  for (const q of quiz.questions) list.push({ id: q.id, prompt: q.prompt })\n  return list\n}\n` }],
+    ['대괄호로 꺼낸 제목', from('quiz'), '', '<Player title={quiz["title"]} prompt={quiz.questions[0]["prompt"]} />'],
+    ['정답 열을 뺀 조회 함수', 'import { findQuiz } from "@/lib/find"', '  const quiz = await findQuiz(params.id)', '<Player questions={quiz.questions} />', {
+      'prisma/schema.prisma': 'enum T {\n  FORMATIVE\n}\nmodel Quiz {\n  id String @id\n  type T\n  questions Question[]\n}\nmodel Question {\n  id String @id\n  correctAnswerId String\n}\n',
+      'src/lib/find.ts': 'import { db } from "@/lib/db"\nexport function findQuiz(id: string) {\n  return db.quiz.findUnique({ where: { id }, include: { questions: { select: { id: true } } } })\n}\n' }],
+  ].map(propPage([])),
+  { name: 'prop: 교사 화면에 넘김', expect: [], pkg: next, files: { 'src/lib/quiz.ts': quizLib, 'src/app/teacher/Editor.tsx': player, 'src/app/teacher/page.tsx': 'import { Player } from "./Editor"\nimport { quiz } from "@/lib/quiz"\nexport default function Page() {\n  return <Player questions={quiz.questions} />\n}\n' } },
+)
+// 서로 import 하는 파일. 어느 쪽을 먼저 읽어도 판정이 같아야 함
+for (const first of ['a', 'b']) cases.push({ name: `prop: 서로 import 하는 파일, ${first} 부터`, expect: ['answer-exposure'], pkg: next, files: {
+  'src/components/Player.tsx': player,
+  'src/lib/a.ts': 'import { helper } from "./b"\nexport const bank = { questions: [{ prompt: "1+1?", choices: ["1", "2"], correctIndex: 1 }] }\nexport const size = () => helper(1)\n',
+  'src/lib/b.ts': 'import { bank } from "./a"\nexport const helper = (n: number) => n\nexport function getB() {\n  return bank\n}\n',
+  'src/app/page.tsx': `import { Player } from "@/components/Player"\n${first === 'a' ? 'import { size } from "@/lib/a"\nimport { getB } from "@/lib/b"' : 'import { getB } from "@/lib/b"\nimport { size } from "@/lib/a"'}\nexport default function Page() {\n  return <Player n={size()} questions={getB().questions} />\n}\n`,
+} })
