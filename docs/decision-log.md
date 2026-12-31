@@ -64,7 +64,7 @@ VERDICT=REJECTED를 "미구현 템플릿 프로젝트의 정상 상태"로 정�
 ### 결과 (Consequences)
 - **긍정적**: "왜 REJECTED인가?"라는 질문이 생기면 항상 "미구현 때문"이라는 명확한 답이 있음
 - **부정적**: 새 사용자가 처음 verify.sh 실행 시 REJECTED를 보고 당황할 수 있음
-- **중립**: docs/example-walkthrough.md에서 이 동작을 설명함
+- **중립**: docs/example-walkthrough.md에서 이 동작을 설명함 (2026-12-30부터 앱이 없으면 `SETUP_REQUIRED`로 판정한다)
 
 ---
 

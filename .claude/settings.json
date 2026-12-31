@@ -6,7 +6,9 @@
       "Bash(bash .claude/hooks/system-check.sh:*)",
       "Bash(bash .claude/hooks/harness-health.sh)",
       "Bash(bash .claude/hooks/harness-checkpoint.sh checkpoint:*)",
-      "Bash(bash .claude/hooks/harness-checkpoint.sh list)"
+      "Bash(bash .claude/hooks/harness-checkpoint.sh list)",
+      "Bash(node .claude/hooks/lesson-kit.mjs status)",
+      "Bash(node .claude/hooks/lesson-kit.mjs list)"
     ],
     "ask": [
       "Edit(/.claude/skills/verify/**)"

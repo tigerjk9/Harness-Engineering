@@ -87,7 +87,7 @@
 
 | 파일 | 역할 |
 |---|---|
-| `docs/example-walkthrough.md` | **⭐ 실전 워크스루** — EduQuiz Mini 가상 프로젝트로 파이프라인 6단계 전체 시연 |
+| `docs/example-walkthrough.md` | 처음 따라 하기. 수업 앱 틀로 퀴즈를 만들어 교실에서 열 때까지 |
 | `docs/customization-guide.ko.md` | 하네스 구축 시작 가이드 — 파이프라인 6단계 + 위임형 상사 모델 |
 | `docs/harness-guide.ko.md` | 하네스 상세 사용 가이드 (한국어) — 2계층 구조, 위임형 상사 포함 |
 | `docs/harness-guide.en.md` | 하네스 상세 사용 가이드 (영어) |

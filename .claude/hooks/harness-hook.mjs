@@ -48,7 +48,7 @@ function session() {
   const out = []
   const shadowed = shadowedSkills()
   if (shadowed.length) out.push(`개인 스킬이 이름이 같은 프로젝트 스킬을 가립니다: ${shadowed.join(', ')}. 이 스킬이 필요하면 Skill 도구로 부르지 말고 ${shadowed.map((x) => `.claude/skills/${x}/SKILL.md`).join(', ')} 를 직접 읽고 그 절차를 따르세요.`)
-  if (/\[YOUR_PROJECT_NAME\]/.test(read('CLAUDE.md'))) out.push('CLAUDE.md가 아직 템플릿 상태입니다. 사용자가 앱을 만들려 하면 /quickstart 를 먼저 권하세요.')
+  if (/\[YOUR_PROJECT_NAME\]/.test(read('CLAUDE.md'))) out.push('CLAUDE.md가 아직 템플릿 상태입니다. 사용자가 수업에 쓸 앱(퀴즈·한 줄 정리·의견 모으기)을 원하거나 개발 용어 없이 말하면 Skill 도구로 start 를, 개발 프로젝트 설정을 원하면 quickstart 를 부르세요.')
   const r = analyze(ROOT), s = score(r)
   if (s.verdict !== 'SETUP_REQUIRED') out.push(`verify: ${s.line}`)
   const urgent = formatFindings(blocking(r), { limit: 3 })
