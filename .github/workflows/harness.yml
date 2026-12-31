@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test .claude/tests/verify.test.mjs .claude/tests/hooks.test.mjs
+      - run: node --test .claude/tests/verify.test.mjs .claude/tests/hooks.test.mjs .claude/tests/lesson-kit.test.mjs
 
   verify:
     runs-on: ubuntu-latest
@@ -34,3 +34,22 @@ jobs:
           node-version: 22
       - run: if [ -f package-lock.json ]; then npm ci; fi
       - run: bash .claude/skills/verify/verify.sh --full --strict
+
+  # 수업 앱 틀: 실제 Next.js 앱을 만들고, 틀마다 넣어서 검사·빌드한 뒤 켜서 동작을 봅니다.
+  # 앱은 선생님이 받는 것과 같은 최신 create-next-app 으로 만듭니다. Next.js 가 바뀌어 틀이 깨지면 여기서 먼저 드러납니다.
+  lesson-kit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bash .claude/hooks/scaffold-next.sh lesson-app
+      - run: |
+          for kind in quiz ticket poll; do
+            node .claude/hooks/lesson-kit.mjs add "$kind"
+            bash .claude/skills/verify/verify.sh --full --strict
+            npm run build
+            node .claude/tests/lesson-smoke.mjs "$kind"
+          done

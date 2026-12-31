@@ -5,6 +5,26 @@
 
 ---
 
+## New to coding? Start here
+
+Teachers who have never written code can build a classroom app by typing `/start` and answering questions about the lesson. Three ready-made templates are included:
+
+| Template | What students do | What the teacher sees |
+|---|---|---|
+| Formative quiz | Answer multiple-choice questions one at a time; a wrong answer shows a hint and a retry button | How many students got each question right on the first try |
+| Exit ticket | Write one line about today's lesson and pick one of three understanding levels | Lines grouped by level, "still hard for me" first |
+| Opinion poll | Pick a position and optionally write a reason | A bar per option with the reasons underneath |
+
+<img src="docs/images/quiz-hint.jpg" width="220" alt="Quiz student screen showing a hint after a wrong answer">&nbsp;
+<img src="docs/images/ticket-student.jpg" width="220" alt="Exit ticket student screen">&nbsp;
+<img src="docs/images/poll-student.jpg" width="220" alt="Opinion poll student screen">
+
+The templates and Claude's conversation are in Korean. Students enter a number or nickname only; there is no login. Say "학생에게 나눠 줘" (`/handout`) to open the app on student devices, either over classroom Wi-Fi with no sign-up or by deploying it.
+
+You need a paid Claude plan (the Free plan does not include Claude Code), Node.js 20+ and Git. The [Korean README](README.md) has the step-by-step guide and lists what was and was not tested. The deployment path and access from a second device on school Wi-Fi have not been tested.
+
+---
+
 ## What is Harness Engineering?
 
 Instead of explaining context to AI every time, it's the practice of **designing the environment itself** where AI can work with consistent quality.
@@ -172,7 +192,9 @@ edu-harness/
 
 | Skill | When to use |
 |-------|-------------|
-| `/quickstart` | Once, right after getting the template |
+| `/start` | Building a classroom app from a ready-made template (no coding needed) |
+| `/handout` | Opening the app on student devices |
+| `/quickstart` | Once, when setting up a development project |
 | `/edu-harness` | Building a new feature |
 | `/verify` | Checking the current state |
 | `/execution-loop` | Fixing REJECTED or failing tests until they pass |
@@ -217,6 +239,6 @@ Static checks only catch problems that show up as patterns. Whether the retry bu
 
 1. ⭐ Give it a **Star**
 2. Suggest improvements via **Issues**
-3. Share your classroom experience via **Discussions**
+3. Share your classroom experience in an **Issue**
 
 [MIT License](LICENSE)

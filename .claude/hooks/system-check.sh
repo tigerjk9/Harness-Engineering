@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # system-check.sh — EduHarness 환경 진단
 #
-# openclaude scripts/system-check.ts 패턴을 bash로 구현.
-# 워크플로우 시작 전 하네스가 실행 가능한 환경인지 검증합니다.
+# 시작하기 전에 이 컴퓨터에서 하네스를 쓸 수 있는지 봅니다.
 #
 # 사용법:
 #   bash .claude/hooks/system-check.sh          # 전체 진단 (상세 출력)
@@ -38,17 +37,17 @@ $BRIEF || echo "🔧 EduHarness 환경 진단"
 $BRIEF || echo "========================"
 
 # ── 런타임 환경 ───────────────────────────────────────────────────
-node -e "if(parseInt(process.version.slice(1))<18)process.exit(1)" 2>/dev/null \
-  && check_pass "Node.js v18+" \
-  || check_fail "Node.js v18+" "node --version 으로 확인 (v18 이상 필요)"
+node -e "if(parseInt(process.version.slice(1))<20)process.exit(1)" 2>/dev/null \
+  && check_pass "Node.js 20 이상" \
+  || check_fail "Node.js 20 이상" "https://nodejs.org 에서 LTS 를 설치한 뒤 Claude 를 다시 여세요 (지금: $(node --version 2>/dev/null || echo 없음))"
 
 command -v npm &>/dev/null \
   && check_pass "npm" \
-  || check_fail "npm" "npm 설치 필요"
+  || check_fail "npm" "Node.js 를 설치하면 함께 들어옵니다 — https://nodejs.org"
 
 command -v git &>/dev/null \
   && check_pass "git" \
-  || check_fail "git" "git 설치 필요"
+  || check_fail "git" "https://git-scm.com 에서 설치한 뒤 Claude 를 다시 여세요"
 
 # ── 하네스 핵심 파일 ──────────────────────────────────────────────
 [ -f "CLAUDE.md" ] \
@@ -70,7 +69,7 @@ command -v git &>/dev/null \
 # ── CLAUDE.md 완성도 체크 ─────────────────────────────────────────
 if [ -f "CLAUDE.md" ]; then
   if grep -q "\[YOUR_PROJECT_NAME\]\|\[YOUR_DEV_COMMAND\]\|\[YOUR_TEST_COMMAND\]" CLAUDE.md 2>/dev/null; then
-    check_warn "CLAUDE.md 완성도" "[대괄호] 플레이스홀더 항목이 남아 있습니다"
+    check_warn "CLAUDE.md" "아직 템플릿 상태입니다 — /start 나 /quickstart 가 채웁니다"
   else
     check_pass "CLAUDE.md 완성도"
   fi
@@ -90,23 +89,24 @@ if [ -f "package.json" ]; then
     && check_pass "tsconfig.json" \
     || check_warn "tsconfig.json" "TypeScript 설정 없음 — verify --full tsc 건너뜀"
 else
-  check_warn "package.json" "아직 없음 — /quickstart 또는 bash .claude/hooks/scaffold-next.sh"
+  check_warn "앱" "아직 없습니다 — 수업 앱은 /start, 개발 프로젝트는 /quickstart"
 fi
 
 # ── git hooks ─────────────────────────────────────────────────────
 # 파일이 있어도 git이 .husky를 훅 경로로 쓰지 않으면 실행되지 않음
+# 앱이 아직 없으면 꺼져 있는 것이 정상이라 알리지 않습니다 (앱을 만들 때 켜집니다).
 if [ ! -f ".husky/pre-commit" ]; then
-  check_warn "pre-commit hook" "파일 없음 — 커밋 자동 검증 꺼짐"
+  check_warn "커밋 전 검사" ".husky/pre-commit 파일이 없어 꺼져 있습니다"
 elif git config core.hooksPath 2>/dev/null | grep -q "\.husky"; then
-  check_pass ".husky/pre-commit"
-else
-  check_warn "husky 미설치 — pre-commit 비활성" "npm install --save-dev husky && npx husky 실행 (docs/harness-guide.ko.md 참조)"
+  check_pass "커밋 전 검사 (.husky/pre-commit)"
+elif [ -f "package.json" ]; then
+  check_warn "커밋 전 검사" "꺼져 있습니다 — npm install --save-dev husky && npx husky (docs/harness-guide.ko.md 참조)"
 fi
 
 # ── 하네스 진화 문서 ────────────────────────────────────────────────
 [ -f "HARNESS_CHANGELOG.md" ] \
   && check_pass "HARNESS_CHANGELOG.md" \
-  || check_warn "HARNESS_CHANGELOG.md" "하네스 진화 기록 없음 — /edu-harness 완료 후 자동 생성"
+  || check_warn "HARNESS_CHANGELOG.md" "규칙 변경 기록 파일이 없습니다"
 
 [ -f "AGENTS.md" ] \
   && check_pass "AGENTS.md" \
@@ -122,14 +122,14 @@ GIT_EMAIL=$(git config user.email 2>/dev/null)
 if [ -n "$GIT_NAME" ] && [ -n "$GIT_EMAIL" ]; then
   check_pass "git 사용자 설정 ($GIT_NAME)"
 else
-  check_warn "git 사용자 설정" "git config user.name/email 설정 필요"
+  check_warn "git 사용자 설정" "커밋하려면 git config user.name / user.email 을 정해야 합니다"
 fi
 
-# ── v6.0 신규 하네스 컴포넌트 검사 ────────────────────────────────
+# ── 하네스 문서 ───────────────────────────────────────────────────
 if [ -f "progress.md" ]; then
   grep -q "컨텍스트 앵커" progress.md 2>/dev/null \
     && check_pass "progress.md 컨텍스트 앵커 섹션" \
-    || check_warn "progress.md 컨텍스트 앵커" "'## 컨텍스트 앵커' 섹션 없음 — 컨텍스트 전환 추적 비활성"
+    || check_warn "progress.md 컨텍스트 앵커" "'## 컨텍스트 앵커' 섹션이 없어 세션을 옮길 때 이어받기 어렵습니다"
 fi
 
 [ -f "docs/harness-audit.md" ] \
@@ -143,7 +143,7 @@ fi
 if [ -f "AGENTS.md" ]; then
   grep -q "Evaluator" AGENTS.md 2>/dev/null \
     && check_pass "AGENTS.md Evaluator 역할" \
-    || check_warn "AGENTS.md Evaluator" "Generator-Evaluator 패턴 미적용 — Goodhart's Law 방어 없음"
+    || check_warn "AGENTS.md Evaluator" "만든 쪽과 다른 에이전트가 검토한다는 역할 설명이 없습니다"
 fi
 
 # ── verify.sh 실행 가능 여부 ──────────────────────────────────────
@@ -159,11 +159,11 @@ $BRIEF || echo "========================"
 
 TOTAL=$((PASS + FAIL + WARN))
 if [ $FAIL -gt 0 ]; then
-  echo "  🔧 system-check: ✅$PASS / ❌$FAIL / ⚠️$WARN ($TOTAL개 항목) — 실패 항목 해결 후 사용 권장"
+  echo "  🔧 system-check: ✅$PASS / ❌$FAIL / ⚠️$WARN ($TOTAL개 항목) — ❌ 항목을 먼저 해결하세요"
   $BRIEF || echo "  → docs/harness-guide.ko.md 를 참조하세요"
   exit 1
 elif [ $WARN -gt 0 ]; then
-  echo "  🔧 system-check: ✅$PASS / ⚠️$WARN ($TOTAL개 항목) — 경고 항목은 선택 해결"
+  echo "  🔧 system-check: ✅$PASS / ⚠️$WARN ($TOTAL개 항목) — 시작할 수 있습니다 (⚠️ 는 넘어가도 됩니다)"
 else
   echo "  🔧 system-check: ✅$PASS/$TOTAL — 하네스 준비 완료 🚀"
 fi
