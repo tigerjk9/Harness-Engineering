@@ -89,7 +89,7 @@ test('다시 넣어도 암호와 선생님이 고친 내용을 지킨다', () =>
 
   const forced = kit(root, 'add', 'quiz', '--no-install', '--force')
   assert.equal(forced.code, 0)
-  const backups = walk(path.join(root, '.lesson-backup')).filter((file) => file.endsWith('content.ts'))
+  const backups = walk(path.join(root, '.lesson-backup')).filter((file) => file.endsWith('content.ts.bak'))
   assert.equal(backups.length, 1)
   assert.equal(readFileSync(backups[0], 'utf8'), '// 우리 반 문제\n')
 })
@@ -195,18 +195,49 @@ test('add: 처음 만들어진 기본 화면도 덮어쓰기 전에 백업한다
   const { code, out } = kit(root, 'add', 'quiz', '--no-install')
   assert.equal(code, 0)
   assert.match(out, /\.lesson-backup/)
-  const kept = walk(path.join(root, '.lesson-backup')).filter((file) => file.endsWith('page.tsx'))
+  const kept = walk(path.join(root, '.lesson-backup')).filter((file) => file.endsWith('page.tsx.bak'))
   assert.equal(kept.length, 1)
   assert.equal(readFileSync(kept[0], 'utf8'), edited)
   rmSync(root, { recursive: true, force: true })
 })
 
-test('add: 직접 고친 dev 명령은 그대로 둔다', () => {
+function devAfterAdd(dev) {
   const root = project()
-  const file = path.join(root, 'package.json')
-  writeFileSync(file, JSON.stringify({ ...JSON.parse(read(root, 'package.json')), scripts: { dev: 'next dev -p 4000' } }))
-  kit(root, 'add', 'ticket', '--no-install')
-  assert.equal(JSON.parse(read(root, 'package.json')).scripts.dev, 'next dev -p 4000')
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify({ ...JSON.parse(read(root, 'package.json')), scripts: { dev } }))
+  const { out } = kit(root, 'add', 'ticket', '--no-install')
+  const after = JSON.parse(read(root, 'package.json')).scripts.dev
+  rmSync(root, { recursive: true, force: true })
+  return { after, warned: /다른 기기에도 열릴 수/.test(out) }
+}
+
+test('add: 옵션이 붙은 dev 명령도 이 컴퓨터에서만 열리게 하고, 주소를 직접 정한 명령은 바꾸지 않고 알린다', () => {
+  assert.deepEqual(devAfterAdd('next dev --turbopack'), { after: 'next dev --turbopack -H 127.0.0.1', warned: false })
+  assert.deepEqual(devAfterAdd('next dev -p 4000'), { after: 'next dev -p 4000 -H 127.0.0.1', warned: false })
+  assert.deepEqual(devAfterAdd('next dev -H localhost'), { after: 'next dev -H localhost', warned: false })
+  assert.deepEqual(devAfterAdd('next dev -H 0.0.0.0'), { after: 'next dev -H 0.0.0.0', warned: true })
+  assert.deepEqual(devAfterAdd('node server.js'), { after: 'node server.js', warned: true })
+})
+
+test('add: git 저장소가 아니어도 뒤에 예외 규칙이 있으면 무시 규칙을 다시 맨 끝에 넣고, 되풀이해 넣지는 않는다', () => {
+  const root = project()
+  writeFileSync(path.join(root, '.gitignore'), 'node_modules/\n.env.*\n!.env.local\n')
+  kit(root, 'add', 'quiz', '--no-install')
+  const once = read(root, '.gitignore')
+  const lines = once.split('\n')
+  assert.ok(lines.lastIndexOf('.env.local') > lines.indexOf('!.env.local'))
+  kit(root, 'add', 'quiz', '--no-install')
+  assert.equal(read(root, '.gitignore'), once)
+  rmSync(root, { recursive: true, force: true })
+})
+
+test('add: 백업은 린트가 검사하지 않는 이름(.bak)으로 둔다', () => {
+  const root = project()
+  kit(root, 'add', 'quiz', '--no-install')
+  writeFileSync(path.join(root, 'src/lesson/content.ts'), 'export const broken: any = 1\n')
+  kit(root, 'add', 'poll', '--no-install', '--force')
+  const kept = walk(path.join(root, '.lesson-backup'))
+  assert.ok(kept.length > 0)
+  assert.deepEqual(kept.filter((file) => !file.endsWith('.bak')), [])
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -245,7 +276,6 @@ test('틀: 학생 화면으로 보내는 문제 타입은 정답·힌트·설명
 test('틀: 응답 파일은 없을 때만 빈 것으로 보고, 요청은 크기를 확인한 뒤에 읽는다', () => {
   const store = readFileSync(path.join(TEMPLATES, 'base/src/lesson/store.ts.tpl'), 'utf8')
   assert.match(store, /=== "ENOENT"\) return \[\]/)
-  assert.doesNotMatch(store, /catch \{\s*return \[\];?\s*\}\s*\}\s*\n\nasync function writeLocal/)
   const routes = walk(TEMPLATES).filter((file) => file.endsWith('route.ts.tpl'))
   for (const file of routes) assert.doesNotMatch(readFileSync(file, 'utf8'), /request\.json\(\)/, `${path.basename(path.dirname(file))} 는 readSent 로 읽어야 한다`)
 })

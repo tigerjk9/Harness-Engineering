@@ -1,12 +1,17 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { NICKNAME_MAX } from "@/lesson/text";
 
-type NicknameFormProps = { onReady: (nickname: string) => void; startLabel?: string };
+/** arrive: 다른 화면에서 넘어왔을 때(다음 친구 차례) 별명 칸으로 키보드 자리를 옮깁니다. */
+type NicknameFormProps = { onReady: (nickname: string) => void; startLabel?: string; arrive?: boolean };
 
-export function NicknameForm({ onReady, startLabel = "시작하기" }: NicknameFormProps) {
+export function NicknameForm({ onReady, startLabel = "시작하기", arrive = false }: NicknameFormProps) {
   const [nickname, setNickname] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (arrive) field.current?.focus();
+  }, [arrive]);
   const [notice, setNotice] = useState("");
 
   function start(event: FormEvent<HTMLFormElement>) {
@@ -21,6 +26,7 @@ export function NicknameForm({ onReady, startLabel = "시작하기" }: NicknameF
       <label className="field">
         <span className="field__label">번호나 별명을 써 주세요</span>
         <input
+          ref={field}
           className="field__input"
           value={nickname}
           onChange={(event) => setNickname(event.target.value)}

@@ -36,6 +36,12 @@ export function studentId(): string {
   return remembered;
 }
 
+/** 한 기기를 여럿이 돌려 쓸 때, 다음 친구를 다른 학생으로 세도록 번호를 새로 만듭니다. */
+export function nextStudent(): void {
+  remembered = randomId();
+  save(remembered);
+}
+
 export type Reply<T> = { ok: true; data: T } | { ok: false; message: string };
 
 export async function postJson<T>(url: string, body: object): Promise<Reply<T>> {

@@ -44,6 +44,8 @@ async function common() {
     assert.equal((await post(url, {})).status, 401, `${url}: 암호 없음`)
     assert.equal((await post(url, 'not json')).status, 400, `${url}: 읽을 수 없는 내용`)
     assert.equal((await post(url, { code: CODE, pad: 'x'.repeat(20000) })).status, 400, `${url}: 지나치게 큰 요청`)
+    const unsized = await fetch(base + url, { method: 'POST', duplex: 'half', body: new ReadableStream({ start(stream) { stream.enqueue(new TextEncoder().encode(JSON.stringify({ code: CODE, pad: 'x'.repeat(20000) }))); stream.close() } }) })
+    assert.equal(unsized.status, 400, `${url}: 크기를 알려 주지 않는 큰 요청`)
   }
   assert.equal((await fetch(`${base}/api/teacher/results`)).status, 405)
 }
@@ -56,8 +58,11 @@ async function quiz() {
   // 정답, 힌트, 설명은 학생 기기로 가는 어떤 것에도 없어야 한다
   const html = await (await fetch(`${base}/`)).text()
   const rsc = await (await fetch(`${base}/`, { headers: { RSC: '1' } })).text()
-  const shipped = [...walk(path.join(ROOT, '.next/static')), ...walk(path.join(ROOT, '.next/server/app')).filter((file) => /\.(html|rsc|body|meta)$/.test(file))]
-  assert.ok(shipped.length > 0, '.next 에서 학생에게 가는 파일을 찾아야 한다')
+  const prerendered = walk(path.join(ROOT, '.next/server/app')).filter((file) => /\.(html|rsc|body|meta)$/.test(file))
+  const scripts = walk(path.join(ROOT, '.next/static')).filter((file) => file.endsWith('.js'))
+  assert.ok(prerendered.some((file) => file.endsWith('index.html')), '미리 만든 학생 화면을 찾아야 한다')
+  assert.ok(scripts.length > 0, '학생 기기로 가는 스크립트를 찾아야 한다')
+  const shipped = [...walk(path.join(ROOT, '.next/static')), ...prerendered]
   const pages = [['/', html], ['/ (RSC)', rsc], ...shipped.map((file) => [path.relative(ROOT, file), readFileSync(file, 'utf8')])]
   for (const [name, text] of pages) {
     assert.ok(!text.includes('correctChoiceId'), `${name} 에 정답 필드가 있다`)
@@ -80,7 +85,7 @@ async function quiz() {
 
   const first = (await results()).summary
   assert.equal(first.total, 3)
-  assert.deepEqual(first.students.map((student) => [student.nickname, student.solved]), [['s1번', 3], ['s2번', 1]])
+  assert.deepEqual(first.students.map((student) => [student.nickname, student.solved, student.done]), [['s1번', 3, true], ['s2번', 1, false]])
   assert.deepEqual(first.questions.map((question) => [question.tried, question.firstTry, question.solved]), [[2, 1, 2], [1, 1, 1], [1, 1, 1]])
   assert.equal(first.older, 0)
 
@@ -150,8 +155,8 @@ async function main() {
   if (!checks[kind]) throw new Error('쓰는 법: node .claude/tests/lesson-smoke.mjs <quiz|ticket|poll>')
   const next = path.join(ROOT, 'node_modules/next/dist/bin/next')
   if (!existsSync(path.join(ROOT, '.next/BUILD_ID'))) throw new Error('먼저 npm run build 를 실행하세요.')
-  if (existsSync(DATA) && readFileSync(DATA, 'utf8').trim() !== '[]') throw new Error('.data/responses.json 에 응답이 있습니다. 응답이 없는 앱에서만 돌립니다.')
-  rmSync(path.dirname(DATA), { recursive: true, force: true })
+  // .data 폴더를 통째로 지우므로, 그 안에 무엇이든 있으면 돌리지 않습니다.
+  if (existsSync(path.dirname(DATA))) throw new Error('.data 폴더가 있습니다. 응답을 받은 적이 없는 앱에서만 돌립니다(선생님 화면에서 지웠어도 폴더는 남습니다).')
 
   const port = await freePort()
   base = `http://127.0.0.1:${port}`

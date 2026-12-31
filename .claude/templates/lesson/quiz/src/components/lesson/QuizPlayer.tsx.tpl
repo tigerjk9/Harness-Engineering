@@ -5,7 +5,7 @@ import { ArrivalTitle } from "@/components/lesson/ArrivalTitle";
 import { NicknameForm } from "@/components/lesson/NicknameForm";
 import { Sprout } from "@/components/lesson/Sprout";
 import type { PublicQuestion } from "@/lesson/quiz";
-import { postJson, studentId } from "@/lesson/student";
+import { nextStudent, postJson, studentId } from "@/lesson/student";
 
 // good: 맞힘 · again: 다시 풀기 · noted: 받기만 함(채점 결과를 바로 알려 주지 않는 평가) · trouble: 답을 보내지 못함
 type Tone = "good" | "again" | "noted" | "trouble";
@@ -38,13 +38,14 @@ function Growth({ done, total }: { done: number; total: number }) {
   );
 }
 
-function Finished({ nickname, total, onAgain }: { nickname: string; total: number; onAgain: () => void }) {
+function Finished({ nickname, total, onAgain, onNextStudent }: { nickname: string; total: number; onAgain: () => void; onNextStudent: () => void }) {
   return (
     <section className="card done">
       <Sprout stage={3} size={168} label="활짝 핀 새싹" />
       <ArrivalTitle className="done__title">{total}문제를 모두 풀었어요!</ArrivalTitle>
       <p>{nickname} 님, 끝까지 해냈어요. 새싹이 꽃을 피웠어요.</p>
       <button className="button button--quiet" type="button" onClick={onAgain}>처음부터 다시 풀기</button>
+      <button className="button button--quiet" type="button" onClick={onNextStudent}>다음 친구가 풀게요</button>
     </section>
   );
 }
@@ -107,6 +108,7 @@ export function QuizPlayer({ questions }: { questions: PublicQuestion[] }) {
   const [picked, setPicked] = useState("");
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [busy, setBusy] = useState(false);
+  const [handedOver, setHandedOver] = useState(false);
 
   async function check() {
     setBusy(true);
@@ -125,8 +127,16 @@ export function QuizPlayer({ questions }: { questions: PublicQuestion[] }) {
     setFeedback(null);
   }
 
-  if (!nickname) return <NicknameForm onReady={setNickname} startLabel="퀴즈 시작하기" />;
-  if (index >= questions.length) return <Finished nickname={nickname} total={questions.length} onAgain={() => move(0)} />;
+  if (!nickname) return <NicknameForm onReady={setNickname} startLabel="퀴즈 시작하기" arrive={handedOver} />;
+  // 한 기기를 돌려 쓸 때: 다음 친구는 다른 학생으로 세고, 별명부터 다시 받습니다.
+  function handOver() {
+    nextStudent();
+    move(0);
+    setNickname("");
+    setHandedOver(true);
+  }
+
+  if (index >= questions.length) return <Finished nickname={nickname} total={questions.length} onAgain={() => move(0)} onNextStudent={handOver} />;
 
   return (
     <>

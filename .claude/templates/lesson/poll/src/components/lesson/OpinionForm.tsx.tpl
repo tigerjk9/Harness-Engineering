@@ -1,20 +1,21 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrivalTitle } from "@/components/lesson/ArrivalTitle";
 import { Sprout } from "@/components/lesson/Sprout";
-import { postJson, studentId } from "@/lesson/student";
+import { nextStudent, postJson, studentId } from "@/lesson/student";
 import { NICKNAME_MAX } from "@/lesson/text";
 
 type Poll = { question: string; options: { id: string; text: string }[]; reasonPrompt: string };
 
-function Thanks({ onEdit }: { onEdit: () => void }) {
+function Thanks({ onEdit, onNextStudent }: { onEdit: () => void; onNextStudent: () => void }) {
   return (
     <section className="card done">
       <Sprout stage={3} size={168} label="활짝 핀 새싹" />
       <ArrivalTitle className="done__title">생각을 들려줘서 고마워요!</ArrivalTitle>
       <p>친구들의 생각은 선생님 화면에서 함께 볼 거예요.</p>
       <button className="button button--quiet" type="button" onClick={onEdit}>생각 바꾸기</button>
+      <button className="button button--quiet" type="button" onClick={onNextStudent}>다음 친구 차례예요</button>
     </section>
   );
 }
@@ -40,13 +41,34 @@ export function OpinionForm({ poll, reasonMax }: { poll: Poll; reasonMax: number
     }
   }
 
-  if (sent) return <Thanks onEdit={() => setSent(false)} />;
+  // 고마워요 화면에서 돌아오면 첫 칸으로 키보드 자리를 옮깁니다.
+  const firstField = useRef<HTMLInputElement>(null);
+  const cameBack = useRef(false);
+  useEffect(() => {
+    if (!sent && cameBack.current) firstField.current?.focus();
+  }, [sent]);
+
+  function back() {
+    cameBack.current = true;
+    setSent(false);
+  }
+
+  // 한 기기를 돌려 쓸 때: 다음 친구는 다른 학생으로 세고, 칸을 비웁니다.
+  function handOver() {
+    nextStudent();
+    setNickname("");
+    setOptionId("");
+    setReason("");
+    back();
+  }
+
+  if (sent) return <Thanks onEdit={back} onNextStudent={handOver} />;
 
   return (
     <form className="card" onSubmit={(event) => void send(event)}>
       <label className="field">
         <span className="field__label">번호나 별명</span>
-        <input className="field__input" value={nickname} onChange={(event) => setNickname(event.target.value)} maxLength={NICKNAME_MAX} placeholder="예: 7번, 파란고래" autoComplete="off" required />
+        <input ref={firstField} className="field__input" value={nickname} onChange={(event) => setNickname(event.target.value)} maxLength={NICKNAME_MAX} placeholder="예: 7번, 파란고래" autoComplete="off" required />
         <span className="field__help">진짜 이름은 쓰지 않아요.</span>
       </label>
       <fieldset className="choices">

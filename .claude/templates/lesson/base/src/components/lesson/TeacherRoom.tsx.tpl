@@ -90,26 +90,28 @@ export function TeacherRoom() {
   }, [code, load]);
 
   if (!room) return <CodeForm notice={notice} onOpen={(typed) => void load(typed)} />;
-  const share = <SharePanel classUrl={room.classUrl} big={showingQr} onToggle={() => setShowingQr((now) => !now)} />;
-  if (showingQr) return <div className="room">{share}</div>;
-
+  // QR 을 크게 띄워도 공유 상자가 같은 자리에 남아야, 방금 누른 단추에 키보드 자리가 그대로 있습니다.
   return (
     <div className="room">
-      {room.storage === "missing" && (
+      {!showingQr && room.storage === "missing" && (
         <p className="warning" role="alert">응답을 담아 둘 곳이 아직 없어요. Claude에게 &ldquo;응답 저장소 연결해 줘&rdquo;라고 말해 주세요.</p>
       )}
-      {share}
-      {room.summary.older > 0 && (
-        <p className="warning" role="status">
-          내용을 고치기 전에 받은 응답 {room.summary.older}개는 세지 않았어요. 깨끗하게 시작하려면 아래의 &ldquo;응답 모두 지우기&rdquo;를 눌러 주세요.
-        </p>
+      <SharePanel classUrl={room.classUrl} big={showingQr} onToggle={() => setShowingQr((now) => !now)} />
+      {!showingQr && (
+        <>
+          {room.summary.older > 0 && (
+            <p className="warning" role="status">
+              내용을 고치기 전에 받은 응답 {room.summary.older}개는 세지 않았어요. 깨끗하게 시작하려면 아래의 &ldquo;응답 모두 지우기&rdquo;를 눌러 주세요.
+            </p>
+          )}
+          <Results summary={room.summary} />
+          <div className="room__foot">
+            <p className="quiet">5초마다 새 응답을 불러와요.</p>
+            <p className="notice" role="status">{notice}</p>
+            <ClearButton onClear={() => void clear()} />
+          </div>
+        </>
       )}
-      <Results summary={room.summary} />
-      <div className="room__foot">
-        <p className="quiet">5초마다 새 응답을 불러와요.</p>
-        <p className="notice" role="status">{notice}</p>
-        <ClearButton onClear={() => void clear()} />
-      </div>
     </div>
   );
 }

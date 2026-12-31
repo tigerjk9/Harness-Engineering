@@ -96,9 +96,13 @@ function ensureIgnored() {
   const before = read(file) ?? ''
   const lines = before.split(/\r?\n/).map((line) => line.trim())
   const inRepo = git('rev-parse', '--is-inside-work-tree').status === 0
-  const open = (entry) => (inRepo
-    ? git('check-ignore', '-q', '--no-index', KEEP_OUT[entry]).status === 1
-    : !lines.includes(entry) && !(entry === '.env.local' && (lines.includes('.env.*') || lines.includes('.env*'))))
+  // git 이 없는 폴더: 규칙이 있는지, 그 뒤에 그것을 뒤집는 예외(!.env.local 등)가 없는지 직접 봅니다.
+  const openByText = (entry) => {
+    const covers = (line) => line === entry || (entry === '.env.local' && (line === '.env.*' || line === '.env*'))
+    const undoes = (line) => line.startsWith('!') && line.includes(entry.replace(/(\.local|\/)$/, ''))
+    return lines.findLastIndex(covers) <= lines.findLastIndex(undoes)
+  }
+  const open = (entry) => (inRepo ? git('check-ignore', '-q', '--no-index', KEEP_OUT[entry]).status === 1 : openByText(entry))
   const missing = Object.keys(KEEP_OUT).filter(open)
   // 맨 끝에 덧붙입니다. .gitignore 는 마지막에 맞은 규칙이 이깁니다.
   if (missing.length) writeFileSync(file, `${before}${before.endsWith('\n') || !before ? '' : '\n'}\n# 수업 앱: 학생 응답, 백업, 선생님 암호는 올리지 않습니다\n${missing.join('\n')}\n`)
@@ -136,8 +140,9 @@ function backUp(rels) {
   if (rels.length === 0) return null
   const dir = path.join(ROOT, '.lesson-backup', new Date().toISOString().replace(/[:.]/g, '-'))
   for (const rel of rels) {
+    // 이름 끝에 .bak 를 붙입니다. 그대로 두면 린트가 백업 파일까지 검사합니다.
     mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true })
-    cpSync(path.join(ROOT, rel), path.join(dir, rel))
+    cpSync(path.join(ROOT, rel), `${path.join(dir, rel)}.bak`)
   }
   return path.relative(ROOT, dir).split(path.sep).join('/')
 }
@@ -157,7 +162,12 @@ function setUpPackage(install) {
   const pkg = readJson(file)
   pkg.scripts = { ...pkg.scripts, class: 'node .claude/hooks/lesson-kit.mjs class' }
   // next dev 는 그대로 두면 같은 와이파이의 모든 기기에 열리고, 개발용 주소로 수업 내용(정답 포함)이 보입니다.
-  if (pkg.scripts.dev === 'next dev') pkg.scripts.dev = 'next dev -H 127.0.0.1'
+  const dev = pkg.scripts.dev ?? ''
+  const hasHost = /(^|\s)(-H|--hostname)(\s|=)/.test(dev)
+  if (/^next dev(\s|$)/.test(dev) && !hasHost) pkg.scripts.dev = `${dev} -H 127.0.0.1`
+  else if (!/(-H|--hostname)[\s=](127\.0\.0\.1|localhost)(\s|$)/.test(dev)) {
+    say('⚠️  package.json 의 dev 명령이 다른 기기에도 열릴 수 있습니다. 개발 화면으로는 수업 내용(정답 포함)이 보이니, 학생에게 줄 때는 npm run class 를 쓰세요.')
+  }
   if (!pkg.dependencies?.['qrcode-generator']) pkg.dependencies = { ...pkg.dependencies, 'qrcode-generator': '^2.0.4' }
   writeFileSync(file, `${JSON.stringify(pkg, null, 2)}\n`)
   // package.json 에 적혀 있어도 지난번 설치가 끊겼을 수 있어, 실제로 들어왔는지 봅니다.

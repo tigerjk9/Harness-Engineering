@@ -15,7 +15,7 @@ function QuestionRow({ question, index }: { question: QuestionSummary; index: nu
 }
 
 export function Results({ summary }: { summary: Summary }) {
-  const finished = summary.students.filter((student) => student.solved === summary.total).length;
+  const finished = summary.students.filter((student) => student.done).length;
   if (summary.students.length === 0) {
     return (
       <section className="card empty">
@@ -42,7 +42,7 @@ export function Results({ summary }: { summary: Summary }) {
         <h2 className="card__title">학생별로 보기</h2>
         <ul className="chips">
           {summary.students.map((student) => (
-            <li key={student.sid} className={student.solved === summary.total ? "chip chip--done" : "chip"}>
+            <li key={student.sid} className={student.done ? "chip chip--done" : "chip"}>
               {student.nickname}<span className="chip__count">{student.solved}/{summary.total}</span>
             </li>
           ))}

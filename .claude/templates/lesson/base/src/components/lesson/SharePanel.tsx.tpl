@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { ArrivalTitle } from "@/components/lesson/ArrivalTitle";
 import { QrCode } from "@/components/lesson/QrCode";
 
 const never = () => () => undefined;
@@ -20,7 +21,7 @@ export function SharePanel({ classUrl, big, onToggle }: Props) {
   if (isThisComputerOnly(url)) {
     return (
       <section className="card share share--waiting" aria-labelledby="share-title">
-        <h2 id="share-title" className="card__title">아직 이 컴퓨터에서만 열려요</h2>
+        <ArrivalTitle id="share-title" className="card__title">아직 이 컴퓨터에서만 열려요</ArrivalTitle>
         <p>학생 기기에서 열려면 Claude에게 이렇게 말해 주세요.</p>
         <p className="say">학생에게 나눠 줘</p>
       </section>
@@ -30,7 +31,7 @@ export function SharePanel({ classUrl, big, onToggle }: Props) {
   return (
     <section className={big ? "card share share--big" : "card share"} aria-labelledby="share-title">
       <div className="share__text">
-        <h2 id="share-title" className="card__title">{big ? "카메라로 QR을 찍어 주세요" : "학생에게 보여 주세요"}</h2>
+        <ArrivalTitle id="share-title" className="card__title">{big ? "카메라로 QR을 찍어 주세요" : "학생에게 보여 주세요"}</ArrivalTitle>
         <p>{big ? "주소를 직접 입력해도 열려요." : "카메라로 QR을 찍거나 주소를 입력하면 열려요."}</p>
         <p className="share__url">{url.replace(/^https?:\/\//, "")}</p>
         <button className="button button--quiet" type="button" onClick={onToggle}>
