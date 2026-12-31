@@ -920,7 +920,7 @@ function findQuestions(f, ctx, { vars: out, known }) {
         const at = m.end + x.index, head = code.slice(m.end, at).trimEnd(), paren = head.endsWith(')') ? openOf(code, m.end + head.length - 1) : -1
         return enclosing(code, at) === level && !/\belse$/.test(head) && !(paren > 0 && /\b(?:if|for|while)\s*$/.test(code.slice(Math.max(0, paren - 10), paren))) // if (…) return 은 늘 끝나는 것이 아님
       })
-      return ats.some((at) => at > m.end && at < to) || (!own && i < labels.length - 1) || (ends && !new RegExp(`(?<![\\w$.])${esc(name)}(?![\\w$]|\\s*\\??\\.length\\b)`).test(own))
+      return ats.some((at) => at > m.end && at < to) || (!own && i < labels.length - 1) || (ends && !new RegExp(`(?<![\\w$]|(?<!\\.\\.)\\.)(?!(?<=[{,]\\s*)${esc(name)}\\s*:)${esc(name)}(?![\\w$]|\\s*\\??\\.length\\b)`).test(own)) // [...list] 는 쓰는 것, { list: [] } 의 키는 아님
     })
   }
   // 골라 담은 값을 다시 대입한 이름(list = list.map(…))은 문항으로 보지 않음. 조건이 붙으면 두 갈래에서 모두 바꿀 때만
