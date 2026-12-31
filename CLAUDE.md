@@ -72,10 +72,10 @@ bash .claude/hooks/harness-checkpoint.sh restore [번호]   # 되돌리기 직�
 | 구분 | 형성평가 Formative | 총괄평가 Summative |
 |------|-------------------|-------------------|
 | 재시도 | **허용 (권장)** | 불가 |
-| 즉각 피드백 | **필수** | 제출 후 일괄 공개 |
-| 정답 노출 | 즉시 또는 재시도 후 | 교사 설정에 따름 |
+| 즉각 피드백 | **필수** | 점수와 안내만 제출 후 일괄 |
+| 정답 공개 | **제출한 뒤** 바로 | API 응답에 담지 않음 |
 | `maxAttempts` | `null` (무제한) | `1` |
-| `showAnswerAfter` | `"IMMEDIATELY"` | `"NEVER"` 또는 `"ON_SUBMIT"` |
+| `showAnswerAfter` | `"IMMEDIATELY"` | `"NEVER"` |
 
 - DB에 `quiz.type: "FORMATIVE" | "SUMMATIVE"` 필드 필수
 - 형성평가에 총괄평가 로직 적용 = CRITICAL 오류
@@ -93,8 +93,9 @@ bash .claude/hooks/harness-checkpoint.sh restore [번호]   # 되돌리기 직�
 
 - 정답 데이터(`isCorrect`, `correctAnswerId`, `answerIndex` 등)를 API 응답이나 브라우저로 내려가는 코드에 넣지 않는다
 - 채점은 서버에서만 하고 결과(점수, 메시지, 힌트)만 보낸다
-- 유일한 예외: 형성평가에서 **제출한 뒤** 보여 주는 채점 결과. 그 줄에 이유를 남긴다
-  `// harness-ignore answer-exposure: 형성평가 제출 후 본인 답안의 채점 결과`
+- 유일한 예외: 형성평가는 **제출한 뒤** 채점하는 API에서 정답과 설명을 공개한다. 서버가 가진 평가 유형을 확인한 자리에서, 학생이 답을 낸 문항의 필드만 골라 담는다
+  `...(quiz.type === "FORMATIVE" && { isCorrect, correctAnswerId: q.correctAnswerId })`
+- 총괄평가는 제출한 뒤에도 정답을 응답에 담지 않는다. 평가 유형을 요청 값(`body.type`)으로 판단하지 않는다
 - 문항 순서: 학생마다 시드(seed) 기반 랜덤화 — 재현 가능해야 함
 - 성적 변경: `GradeAuditLog` 테이블에 기록 (누가, 언제, 이유)
 

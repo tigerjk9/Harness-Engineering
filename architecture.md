@@ -112,7 +112,7 @@ Lesson {
   timeLimit       Int?       // 분 단위, null = 제한 없음
   randomize       Boolean    @default(true)
   showAnswerAfter AnswerReveal
-  // IMMEDIATELY(형성평가) | ON_SUBMIT | NEVER(총괄평가)
+  // IMMEDIATELY(형성평가: 제출한 뒤 바로) | NEVER(총괄평가)
   maxAttempts     Int?       // null = 무제한(형성평가), 1 = 재시도 불가(총괄평가)
   questions       Question[]
 }
@@ -161,7 +161,7 @@ Progress {
 
 ```typescript
 type QuizType = "FORMATIVE" | "SUMMATIVE"
-type AnswerReveal = "IMMEDIATELY" | "ON_SUBMIT" | "NEVER"
+type AnswerReveal = "IMMEDIATELY" | "NEVER"
 type BloomLevel =
   | "REMEMBER"    // 기억 — 사실 암기, 목록 나열
   | "UNDERSTAND"  // 이해 — 개념 설명, 요약

@@ -17,7 +17,7 @@
 // 없는 경로를 주었거나 검사 도중 오류가 나면 VERDICT=ERROR, 종료 코드 2 입니다.
 //
 // 예외 처리: 문제 줄 또는 바로 윗줄에 이유와 함께 주석을 답니다.
-//   // harness-ignore answer-exposure: 형성평가 제출 후 본인 답안의 채점 결과
+//   // harness-ignore negative-feedback: 피해야 할 문구를 보여 주는 교사용 예시
 //   이유가 없으면 무시되지 않습니다.
 //
 // 정규식 기반이라 모든 코드 모양을 알아보지는 못합니다. 오탐·미탐을 만나면
@@ -49,7 +49,7 @@ const esc = (s) => s.replace(/[$.*+?()[\]{}|\\^]/g, '\\$&')
 
 // ── 규칙 정의 ─────────────────────────────────────────────────────
 export const RULES = {
-  'answer-exposure': { sev: 'CRITICAL', dim: 2, name: '정답 노출', fix: '응답·브라우저 코드에서 정답 필드를 빼고 서버에서 채점한 결과(score, message)만 보내세요. 제출한 뒤 본인 답안의 채점 결과를 돌려주는 것이라면 그 줄 위에 // harness-ignore answer-exposure: 이유 를 적으세요.' },
+  'answer-exposure': { sev: 'CRITICAL', dim: 2, name: '정답 노출', fix: '응답·브라우저 코드에서 정답 필드를 빼고 서버에서 채점한 결과(score, message)만 보내세요. 형성평가에서 제출한 뒤 공개하는 것이라면, 채점하는 처리 안에서 서버가 가진 평가 유형을 quiz.type === "FORMATIVE" 로 확인한 자리에만 담으세요. 총괄평가에서는 공개하지 않습니다.' },
   'hardcoded-secret': { sev: 'CRITICAL', dim: 5, name: '비밀값 하드코딩', fix: '값을 .env.local 로 옮기고 process.env 로 읽으세요. 이미 커밋했다면 키를 재발급하세요.' },
   'negative-feedback': { sev: 'HIGH', dim: 3, name: '위축시키는 피드백 문구', fix: '"아직 아니에요. 다시 생각해볼까요?"처럼 다음 행동을 권하는 문구로 바꾸세요.' },
   'img-alt': { sev: 'HIGH', dim: 4, name: '이미지 alt 없음', fix: 'alt="설명"을 넣으세요. 장식용이면 alt="".' },
@@ -194,7 +194,7 @@ function closeOf(code, open) {
         if (k >= 0 && PAIRS[code[stack[k]]] === c) { close[stack[k]] = i; stack.length = k }
       }
     }
-    if (pairCache.size > 32) pairCache.clear(); openCache.clear()
+    if (pairCache.size > 32) { pairCache.clear(); openCache.clear() }
     pairCache.set(code, close)
   }
   return close[open] ?? -1
@@ -474,9 +474,9 @@ function leaks(f, a, b, tainted = [], schema = null) {
       continue
     }
     const chain = /(?:[\w$]+(?:\[[^\][]*\])?\??\.)*$/.exec(code.slice(Math.max(a, s - 120), s))[0]
-    if (isKey(s, e) || carried(s - chain.length, e)) out.push({ index: s, what: m[0] })
+    if (isKey(s, e) || carried(s - chain.length, e)) out.push({ index: s, what: m[0], raw: /^\s*:\s*(?:['"`[]|-?\d)/.test(text.slice(e, e + 40)) })
   }
-  for (const x of quizAnswers(f, a, b)) if (!dropped(x.index)) out.push(x)
+  for (const x of quizAnswers(f, a, b)) if (!dropped(x.index)) out.push({ ...x, raw: !/^['"]?\s*:\s*[\w$]+\??\./.test(text.slice(x.index + x.what.length, x.index + x.what.length + 60)) })
   for (const t of tainted) {
     for (const m of allMatches(new RegExp(`(?<![\\w$]|(?<!\\.\\.)\\.)${esc(t.name)}(?![\\w$])`, 'g'), code.slice(a, b))) {
       const s = a + m.index
@@ -495,13 +495,13 @@ function leaks(f, a, b, tainted = [], schema = null) {
       }
       const tail = /^\s*(?:(?:\?\?|\|\|)\s*(?:\[\s*\]|null|\{\s*\})|(?:as|satisfies)\s+[\w$.<>[\]| ]+?(?=\s*[,}\])]|$))/.exec(code.slice(e, e + 80))
       if (tail) e += tail[0].length
-      if (carried(s, e)) out.push({ index: s, what: t.name, tainted: true })
+      if (carried(s, e)) out.push({ index: s, what: t.name, tainted: true, raw: !t.names, names: t.names, revealed: t.revealed })
     }
   }
   if (schema?.models.size) {
     for (const m of allMatches(PRISMA_FIND, code.slice(a, b))) {
       const s = a + m.index, open = s + m[0].length - 1, close = closeOf(code, open)
-      if (close > 0 && close < b && fetchesAnswers(code, schema, m[1], open, close) && carried(s, close + 1)) out.push({ index: s, what: `${m[1]} 조회 결과`, tainted: true })
+      if (close > 0 && close < b && fetchesAnswers(code, schema, m[1], open, close) && carried(s, close + 1)) out.push({ index: s, what: `${m[1]} 조회 결과`, tainted: true, raw: true })
     }
   }
   return out
@@ -642,7 +642,7 @@ function answerExports(f) {
 
 // 정답을 담고 있는 이름과 그 이름이 통하는 범위:
 // 정답 필드를 조회했거나, 정답 키가 든 객체·목록을 만들었거나, 정답 데이터를 import 했거나, 그런 목록의 원소를 받는 것
-function taintedVars(f, ctx) {
+function taintedVars(f, ctx, allowed = () => false, whole = () => false) {
   const { code } = f, { schema } = ctx, out = []
   const fns = functions(f)
   const scope = (i) => { const fn = fns.filter((x) => x.open < i && x.end > i).sort((x, y) => y.open - x.open)[0]; return fn ? [fn.open, fn.end] : [0, code.length] }
@@ -655,7 +655,10 @@ function taintedVars(f, ctx) {
     const q = schema.models.size ? /^[\w$.]*\.(\w+)\.find(?:Unique|First|Many)(?:OrThrow)?\s*\(/.exec(code.slice(start, start + 120)) : null
     const open = q ? start + q[0].length - 1 : -1, close = q ? closeOf(code, open) : -1
     if (close > 0 && fetchesAnswers(code, schema, q[1], open, close)) out.push({ name: m.name, lo, hi, rel: true })
-    else if (leaks(f, start, end, out, schema).length) out.push({ name: m.name, lo, hi })
+    else {
+      const all = leaks(f, start, end, out, schema), denied = all.filter((x) => !allowed(x)), found = denied.length ? denied : all
+      if (found.length) out.push({ revealed: !denied.length, name: m.name, lo, hi, names: found.some((x) => x.raw || whole(x)) ? undefined : [...new Set(found.flatMap((x) => x.names ?? [x.what]))] })
+    }
   }
   // 목록의 원소를 받는 이름: qs.map((q) => …) · for (const q of qs)
   for (const t of [...out]) {
@@ -663,13 +666,623 @@ function taintedVars(f, ctx) {
     for (const m of allMatches(new RegExp(`(?<![\\w$.])${name}\\??\\.(?:map|flatMap|forEach|filter|find|some|every)\\s*\\(\\s*(?:async\\s*)?\\(?\\s*([\\w$]+)`, 'g'), code)) {
       if (m.index < t.lo || m.index > t.hi) continue
       const open = code.indexOf('(', m.index + t.name.length), close = closeOf(code, open)
-      if (close > 0) out.push({ name: m[1], lo: open, hi: close })
+      if (close > 0) out.push({ name: m[1], lo: open, hi: close, names: t.names, revealed: t.revealed })
     }
     for (const m of allMatches(new RegExp(`\\bfor\\s*\\(\\s*(?:const|let)\\s+([\\w$]+)\\s+of\\s+${name}(?![\\w$])`, 'g'), code)) {
-      if (m.index >= t.lo && m.index <= t.hi) out.push({ name: m[1], lo: m.index, hi: t.hi })
+      if (m.index >= t.lo && m.index <= t.hi) out.push({ name: m[1], lo: m.index, hi: t.hi, names: t.names, revealed: t.revealed })
     }
   }
   return out
+}
+
+// ── 형성평가에서 제출한 뒤의 정답 공개 ──
+// 알아본 모양만 허용하고, 알아보지 못한 모양은 지금까지처럼 정답 노출로 잡습니다.
+//   1. 학생이 낸 답을 정답과 견주는 처리(POST·PUT·PATCH, 서버 액션) 안이고, 견주는 코드와 같은 갈래
+//   2. 서버가 조회한 평가 유형이 FORMATIVE 로 확인된 자리. 요청에서 온 유형은 학생이 바꿀 수 있음
+//   3. 필드를 골라 담음. 문항을 통째로 보내면 아직 풀지 않은 문항의 정답까지 나감
+const FORMATIVE = String.raw`(?:'(?:FORMATIVE|formative)'|"(?:FORMATIVE|formative)"|[\w$.]+\.(?:FORMATIVE|Formative))`
+const CHAIN = String.raw`[\w$]+(?:[?!]?\.[\w$]+|\[\d+\])*!?`
+const TYPE_IS = [new RegExp(`^(${CHAIN})\\s*([!=])==?\\s*${FORMATIVE}$`), new RegExp(`^${FORMATIVE}\\s*([!=])==?\\s*(${CHAIN})$`)]
+const BENIGN = /^\s*(?:undefined|null|false|\{\s*\}|\[\s*\]|(['"`])\1)?\s*$/
+const ID_LIKE = /^(?!.*(?:type|mode|kind)).*(?:^|_|[a-z])(?:ids?|uuid|slug|code|key|no|number)$|^ids?$/i
+const LOOKUP = /^(?:find|load|get|fetch|read|lookup|require|ensure|select)(?!All$)(?!\w*(?:Body|Input|Payload|Param|Request|Header|Cookie|Form|Json|Query|Submission|Answer))[A-Z_]\w*$/
+const DB = /^(?:db|prisma|tx|trx|supabase|knex|drizzle|database)$|(?:Db|Prisma|Repo|Repository)$/i
+const GRADER = /^(?:grade|score)(?:Quiz|Answers?|Submissions?|Questions?|Attempt|Responses?|Choices?)?$|^(?:check|is|compare)(?:Answers?|Choices?|Responses?|\w*Correct\w*)$/
+const WHOLE = /^(?:next\w*|prev\w*|rest|data|upcoming|following|current|.*(?:quiz|quizzes|questions?|items?|problems?|cards?|decks?|exercises?|tasks?|sections?|rows?|records?|entry|entit(?:y|ies)))$/i // 문항이 통째로 들었을 이름
+// 목록처럼 s 로 끝나도 함께 보내도 되는 필드
+const PLURAL_OK = /^(?:choices|options|tags|hints|points|seconds|minutes|hours|days|attempts|stats|progress|\w*(?:ss|us|is)|(?:is|has)[A-Z]\w*|\w+(?:Ids|Points|Seconds|Minutes|Attempts))$/
+const TEXTUAL = /message|feedback|hint|label|(?<!con)text|explanation|encourag|praise|percent|score|(?<!ac)count|total|title|format|calculate|compute|progress|remaining|left|streak|level|badge|rank|uuid|average/i
+const DB_WRITE = /^(?:create|insert|update|upsert|delete|execute|\$)/
+
+// 괄호 밖의 연산자로 [a, b) 를 나눔
+function splitAt(code, a, b, op) {
+  const out = []
+  let from = a
+  for (let i = a; i < b; i++) {
+    if (PAIRS[code[i]]) { const c = closeOf(code, i); if (c > 0) i = c; continue }
+    if (code.startsWith(op, i)) { out.push([from, i]); i += op.length - 1; from = i + 1 }
+  }
+  out.push([from, b])
+  return out
+}
+function trimRange(code, a, b) {
+  while (a < b && /\s/.test(code[a])) a++
+  while (b > a && /\s/.test(code[b - 1])) b--
+  return [a, b]
+}
+// 조건 ? 앞 : 뒤 의 [? 위치, : 위치]
+function ternaryAt(code, a, b) {
+  let ask = -1, depth = 0
+  for (let i = a; i < b; i++) {
+    if (PAIRS[code[i]]) { const c = closeOf(code, i); if (c > 0) i = c; continue }
+    if (code[i] === '?' && !'.?'.includes(code[i + 1]) && code[i - 1] !== '?') { if (ask < 0) ask = i; else depth++ }
+    else if (code[i] === ':' && ask >= 0) { if (depth) depth--; else return [ask, i] }
+  }
+  return null
+}
+
+// 이름이 어디서 왔는지: 선언, 매개변수, for…of, 대입
+function bindings(f) {
+  if (f.binds) return f.binds
+  const { code } = f, out = new Map()
+  const put = (name, b) => { if (!out.has(name)) out.set(name, []); out.get(name).push({ name, ...b }) }
+  const names = (a, b) => allMatches(/(?<![\w$.])[A-Za-z_$][\w$]*(?![\w$]|\s*:)/g, code.slice(a, b)).map((m) => m[0])
+  const block = (i) => { let k = enclosing(code, i); while (k >= 0 && code[k] !== '{') k = enclosing(code, k); return k < 0 ? [-1, code.length] : [k, closeOf(code, k)] }
+  for (const m of allMatches(/\b(const|let|var)\s+/g, code)) {
+    let i = m.index + m[0].length
+    const at = i, pattern = code[i] === '{' || code[i] === '['
+    const list = pattern ? names(i, closeOf(code, i)) : [/^[\w$]*/.exec(code.slice(i, i + 80))[0]]
+    i = pattern ? closeOf(code, i) + 1 : i + list[0].length
+    if (i <= at) continue
+    while (/\s/.test(code[i] ?? '')) i++
+    if (code[i] === ':') for (i++; i < code.length && !(code[i] === '=' && code[i + 1] !== '>') && !';)'.includes(code[i]) && !(code[i] === '\n' && !/^\s*[|&]/.test(code.slice(i, i + 80)) && !'|&:'.includes(code[i - 1])); i++) if (PAIRS[code[i]]) { const c = closeOf(code, i); if (c < 0) break; i = c }
+    const [lo, hi] = block(m.index), b = { kind: m[1], pattern, at, lo, hi }
+    const loop = /^(?:of|in)\b/.exec(code.slice(i, i + 3))
+    if (loop) Object.assign(b, { kind: 'of', start: i + 2, end: closeOf(code, enclosing(code, i)) })
+    else if (code[i] === '=') [b.start, b.end] = trimRange(code, i + 1, exprEnd(code, i + 1))
+    for (const name of new Set(list)) put(name, b)
+  }
+  const params = (open, close, lo, hi, fn) => {
+    for (const [a, b] of splitAt(code, open + 1, close, ',')) {
+      const [s] = trimRange(code, a, b), c = PAIRS[code[s]] ? closeOf(code, s) : -1
+      for (const name of c > 0 ? names(s, c) : [/^(?:\.\.\.)?([\w$]*)/.exec(code.slice(s, b))[1]]) if (name) put(name, { kind: 'param', open, lo, hi, fn, pattern: c > 0, at: s })
+    }
+  }
+  for (const fn of functions(f)) { const o = code.indexOf('(', fn.index), c = closeOf(code, o); if (c > 0 && c <= fn.open) params(o, c, o, fn.end, fn) }
+  for (const m of allMatches(/=>\s*/g, code)) {
+    const p = code.slice(Math.max(0, m.index - 200), m.index).trimEnd().length + Math.max(0, m.index - 200) - 1, body = m.index + m[0].length
+    const hi = code[body] === '{' ? closeOf(code, body) : exprEnd(code, body)
+    if (code[p] === ')') { const o = openOf(code, p); if (o >= 0) params(o, p, o, hi, null) }
+    else { const id = /[\w$]+$/.exec(code.slice(Math.max(0, p - 60), p + 1)); if (id) put(id[0], { kind: 'param', open: p + 1 - id[0].length, lo: p - id[0].length, hi, fn: null }) }
+  }
+  for (const m of allMatches(/(?<![\w$.])([A-Za-z_$][\w$]*)((?:[?!]?\.[\w$]+|\[[^\]\n]*\])*)\s*(?:\?\?|\|\||&&|\+|-)?=(?![=>])/g, code)) {
+    if (/\b(?:const|let|var)\s+$/.test(code.slice(Math.max(0, m.index - 10), m.index))) continue
+    const start = m.index + m[0].length
+    put(m[1], { kind: 'assign', member: !!m[2], lo: -1, hi: code.length, start, end: exprEnd(code, start), at: m.index })
+  }
+  for (const m of allMatches(/[}\]]\s*=(?![=>])/g, code)) { // ({ type } = body)
+    const o = openOf(code, m.index)
+    if (o < 0 || /(?:\b(?:const|let|var)\s+|[\w$\])]|:\s*)$/.test(code.slice(Math.max(0, o - 12), o))) continue
+    for (const name of new Set(names(o, m.index))) put(name, { kind: 'assign', member: true, lo: -1, hi: code.length, at: o })
+  }
+  for (const m of allMatches(/\bObject\.assign\s*\(\s*([\w$]+)\s*,/g, code)) {
+    const close = closeOf(code, code.indexOf('(', m.index))
+    if (close > 0) put(m[1], { kind: 'assign', member: true, merge: true, lo: -1, hi: code.length, at: m.index, start: m.index + m[0].length, end: close })
+  }
+  for (const m of allMatches(/(?<![\w$.])([A-Za-z_$][\w$]*)(?:[?!]?\.[\w$]+)*[?!]?\.(?:push|unshift)\s*\(/g, code)) {
+    const start = m.index + m[0].length, end = closeOf(code, start - 1)
+    if (end > start) put(m[1], { kind: 'assign', member: true, push: true, lo: -1, hi: code.length, at: m.index, start, end })
+  }
+  for (const imp of f.imports) for (const name of imp.clause.match(/[A-Za-z_$][\w$]*/g) ?? []) put(name, { kind: 'import', lo: -1, hi: code.length })
+  return (f.binds = out)
+}
+
+function formativeReveal(f, actions, schema) {
+  const { code, text } = f
+  if (!/formative/i.test(text)) return { at: () => false, whole: () => false }
+  const visible = (name, i) => (bindings(f).get(name) ?? []).filter((b) => b.lo < i && b.hi >= i)
+  const roots = (a, b) => allMatches(/(?<![\w$.]|(?<!\.\.)\.)[A-Za-z_$][\w$]*(?![\w$]|\s*:(?!:))/g, code.slice(a, b)).map((m) => ({ name: m[0], at: a + m.index }))
+  const unwrap = (a, b) => { // await, 묶음 괄호, as 타입, 끝의 ! 를 벗김
+    for (;;) {
+      [a, b] = trimRange(code, a, b)
+      const wait = /^await\s+/.exec(code.slice(a, a + 12))
+      if (wait) { a += wait[0].length; continue }
+      if (code[a] === '(' && closeOf(code, a) === b - 1) { a++; b--; continue }
+      const as = /\s(?:as|satisfies)\s+[\w$.<>[\]| ]+$/.exec(code.slice(Math.max(a, b - 80), b))
+      if (as) { b -= as[0].length; continue }
+      if (code[b - 1] === '!') { b--; continue }
+      return [a, b]
+    }
+  }
+
+  // ── 서버가 조회한 값인가 ──
+  const busy = new Set(), known = new Map()
+  const trusted = (name, i) => {
+    const list = visible(name, i)
+    if (!list.some((b) => b.kind === 'import' || b.start !== undefined)) return false
+    return list.every((b) => {
+      if (known.has(b)) return known.get(b)
+      if (busy.has(b)) return false
+      busy.add(b)
+      const ok = b.kind === 'import' ? true : b.kind === 'param' || b.kind === 'of' || b.member ? false : b.start === undefined ? true : fromServer(b)
+      busy.delete(b)
+      known.set(b, ok)
+      return ok
+    })
+  }
+  const fromServer = (b) => {
+    if (b.lo < 0 && b.kind === 'const' && /^(?:\{|\[|new Map\b)/.test(code.slice(b.start, b.start + 10))) return true // 모듈에 적힌 데이터
+    const all = b.pattern && code[b.at] === '[' ? /^(?:await\s+)?Promise\.all\s*\(\s*\[/.exec(code.slice(b.start, b.end)) : null
+    if (!all) return trustedExpr(b.start, b.end)
+    const n = splitAt(code, b.at + 1, closeOf(code, b.at), ',').findIndex(([x, y]) => new RegExp(`(?<![\\w$])${esc(b.name)}(?![\\w$])`).test(code.slice(x, y)))
+    const open = b.start + all[0].length - 1, item = splitAt(code, open + 1, closeOf(code, open), ',')[n]
+    return !!item && trustedExpr(...item)
+  }
+  const trustedExpr = (a, b) => {
+    [a, b] = unwrap(a, b)
+    const either = (list) => { const rest = list.filter(([x, y]) => !BENIGN.test(text.slice(x, y))); return rest.length > 0 && rest.every(([x, y]) => trustedExpr(x, y)) }
+    const ask = ternaryAt(code, a, b)
+    if (ask) return either([[ask[0] + 1, ask[1]], [ask[1] + 1, b]])
+    for (const op of ['??', '||']) { const parts = splitAt(code, a, b, op); if (parts.length > 1) return either(parts) }
+    const root = /^[A-Za-z_$][\w$]*/.exec(code.slice(a, b))?.[0]
+    if (!root) return false
+    let i = a + root.length, path = [root], called = false, db = false
+    while (i < b) {
+      const rest = code.slice(i, Math.min(b, i + 200))
+      const prop = /^\s*[?!]?\.\s*([\w$]+)/.exec(rest), generic = /^<[^()]*>\s*(?=\()/.exec(rest), open = i + /^\s*(?:[?]\.)?/.exec(rest)[0].length
+      if (prop) { path.push(prop[1]); i += prop[0].length; continue }
+      if (generic) { i += generic[0].length; continue }
+      if (code[open] !== '(' && code[open] !== '[') return false
+      const close = closeOf(code, open)
+      if (close < 0) return false
+      if (code[open] === '(') {
+        const last = path.at(-1)
+        if (!called) {
+          db = path.length > 1 && path.slice(0, -1).some((x) => DB.test(x))
+          const onData = path.length > 1 && /^(?:find|findLast|at|get)$/.test(last) && trusted(root, a)
+          if (!(db ? !DB_WRITE.test(last) : LOOKUP.test(last) || onData) || submitted(root, a)) return false
+        } else if (db ? DB_WRITE.test(last) : !/^(?:at|find|slice|filter)$/.test(last)) return false
+        if (!onlyIds(open + 1, close)) return false
+        called = true
+      }
+      i = close + 1
+    }
+    return called || trusted(root, a)
+  }
+  // 조회에 넘기는 요청 값은 id 여야 함. 유형이나 요청 본문을 통째로 넘기면 그 결과도 믿지 않음
+  const onlyIds = (a, b) => roots(a, b).every(({ name, at }) => {
+    const list = visible(name, at)
+    if (!list.length || list.some((x) => x.kind === 'param' && x.open >= a) || trusted(name, at)) return true
+    const tail = /^(?:[?!]?\.[\w$]+)*/.exec(code.slice(at + name.length, b))[0], end = at + name.length + tail.length
+    const key = /\.get$/.test(tail) ? /^\(\s*['"]([\w-]+)['"]/.exec(text.slice(end, b))?.[1] : tail.split('.').at(-1) || name
+    return !!key && ID_LIKE.test(key) || !submitted(name, at)
+  })
+
+  // ── 요청에서 온 값인가 ──
+  const mine = new Set()
+  const tracing = new Set(), traced = new Map()
+  const submitted = (name, i) => visible(name, i).some((b) => came(b))
+  const came = (b) => {
+    if (b.push) return false
+    if (traced.has(b)) return traced.get(b)
+    if (tracing.has(b)) return false
+    tracing.add(b)
+    let hit = false
+    if (b.kind === 'param') {
+      const from = /([\w$]+)((?:[?!]?\.[\w$]+|\([^()]*\)|\[[^\]]*\])*)[?!]?\.\w+\s*\(\s*(?:async\s*)?$/.exec(code.slice(Math.max(0, b.open - 200), b.open))
+      hit = b.fn && mine.has(b.fn) || !!from && !trusted(from[1], b.open) && allMatches(/[A-Za-z_$][\w$]*/g, from[1] + from[2]).some((m) => submitted(m[0], b.open))
+    } else if (b.start !== undefined) hit = roots(b.start, b.end).some((r) => submitted(r.name, r.at)) && !(b.kind !== 'of' && !b.member && fromServer(b))
+    tracing.delete(b)
+    traced.set(b, hit)
+    return hit
+  }
+  // 학생이 보낸 값으로만 이루어진 이름. 서버 값과 섞인 이름은 제외
+  const owning = new Set(), owned = new Map()
+  const own = (name, i) => {
+    const list = visible(name, i).filter((b) => !(b.kind === 'assign' && b.member))
+    return list.length > 0 && list.every((b) => {
+      if (!came(b) || owning.has(b)) return false
+      if (b.start === undefined) return true
+      if (owned.has(b)) return owned.get(b)
+      owning.add(b)
+      const ok = roots(b.start, b.end).every((r) => { const from = visible(r.name, r.at); return !from.length || from.every((x) => x.kind === 'import' || (x.lo >= b.start && x.hi <= b.end)) || own(r.name, r.at) })
+      owning.delete(b)
+      owned.set(b, ok)
+      return ok
+    })
+  }
+
+  // ── 조건 ── want: 식이 참일 때(true) 또는 거짓일 때(false) 성립하는가
+  const holds = (a, b, want, atom) => {
+    [a, b] = unwrap(a, b)
+    if (a >= b || ternaryAt(code, a, b)) return false
+    for (const [op, every] of [['||', want], ['&&', !want]]) {
+      const parts = splitAt(code, a, b, op)
+      if (parts.length > 1) return parts[every ? 'every' : 'some'](([x, y]) => holds(x, y, want, atom))
+    }
+    if (code[a] === '!' && code[a + 1] !== '=') return holds(a + 1, b, !want, atom)
+    return atom(a, b, want)
+  }
+  const isFormative = (a, b, want) => {
+    const t = text.slice(a, b)
+    if (/^[\w$]+$/.test(t)) {
+      const list = visible(t, a)
+      return list.length === 1 && list[0].kind === 'const' && !list[0].pattern && list[0].start < a && holds(list[0].start, list[0].end, want, isFormative)
+    }
+    const m = TYPE_IS[0].exec(t), n = m ? null : TYPE_IS[1].exec(t)
+    if (!m && !n) return false
+    return ((m ? m[2] : n[1]) === '=') === want && trusted(/^[\w$]+/.exec(m ? m[1] : n[2])[0], a)
+  }
+  const isPost = (a, b, want) => { const m = /^[\w$.]*\bmethod\s*([!=])==?\s*(['"])(?:POST|PUT|PATCH)\2$/.exec(text.slice(a, b)); return !!m && (m[1] === '=') === want }
+
+  // ── 이 자리에 왔다면 조건이 성립하는가 ──
+  const back = (i, lo) => { const s = Math.max(lo, i - 200); return s + code.slice(s, i).trimEnd().length - 1 } // i 앞의 마지막 글자
+  const ifCond = (close, lone = false) => { // close 가 if (…) 의 닫는 괄호면 조건의 범위. lone: else 나 for 에 딸리지 않은 if 만
+    const open = code[close] === ')' ? openOf(code, close) : -1, m = open > 0 ? /\bif\s*$/.exec(code.slice(Math.max(0, open - 8), open)) : null
+    if (!m) return null
+    if (lone) {
+      const p = back(open - m[0].length, 0)
+      if (/\b(?:else|do)$/.test(code.slice(Math.max(0, p - 5), p + 1))) return null
+      if (code[p] === ')' && /\b(?:if|for|while|with)\s*(?:await\s*)?$/.test(code.slice(Math.max(0, openOf(code, p) - 14), openOf(code, p)))) return null
+    }
+    return [open + 1, close]
+  }
+  const isBlock = (k) => code[k] === '{' && !/(?:[(,:=[?&|]|\breturn)$/.test(code.slice(Math.max(0, k - 12), k).trimEnd().replace(/=>$/, ')'))
+  const leaves = (at, before) => { // at 의 문장이 return·throw 로 끝나고 before 앞에서 끝나는가
+    const exit = /^(?:return|throw)\b[ \t]*/.exec(code.slice(at, at + 40))
+    if (exit) return exprEnd(code, at + exit[0].length) < before
+    const end = code[at] === '{' ? closeOf(code, at) : -1
+    if (end < 0 || end >= before) return false
+    return allMatches(/\b(?:return|throw)\b/g, code.slice(at, end)).some((m) => {
+      const i = at + m.index, p = back(i, at)
+      return enclosing(code, i, at) === at && code[p] !== ':' && !/\belse$/.test(code.slice(at, p + 1)) && !(code[p] === ')' && /\b(?:if|for|while)\s*(?:await\s*)?$/.test(code.slice(Math.max(at, openOf(code, p) - 14), openOf(code, p))))
+    })
+  }
+  const guardedValue = (a, b, atom) => { // 조건 ? 정답 : undefined · 조건 && 정답
+    const ask = ternaryAt(code, a, b)
+    if (ask) return holds(a, ask[0], true, atom) && BENIGN.test(text.slice(ask[1] + 1, b))
+    if (splitAt(code, a, b, '||').length > 1 || splitAt(code, a, b, '??').length > 1) return false
+    return splitAt(code, a, b, '&&').slice(0, -1).some(([x, y]) => holds(x, y, true, atom))
+  }
+  const guarded = (i, floor, atom, value = true) => {
+    const key = value && /^['"]?[\w$]+['"]?\s*:(?!:)/.exec(text.slice(i, i + 80))
+    if (key) {
+      const [a, b] = trimRange(code, i + key[0].length, exprEnd(code, i + key[0].length))
+      if (guardedValue(a, b, atom)) return true
+    }
+    // const correctAnswerId = 조건 ? 정답 : undefined 를 그대로 담은 경우
+    const alias = value && /^(?:['"]?[\w$]+['"]?\s*:\s*)?([\w$]+)\s*(?=[,}])/.exec(text.slice(i, i + 120))?.[1]
+    const from = alias ? visible(alias, i) : [] // let 이면 대입마다 확인
+    if (from.some((b) => b.start !== undefined) && from.every((b) => !b.pattern && !b.member && b.kind !== 'param' && b.kind !== 'import' && b.kind !== 'of'
+      && (b.start === undefined || BENIGN.test(text.slice(b.start, b.end)) || (b.start < i && b.at > floor && (guardedValue(b.start, b.end, atom) || (b.kind === 'assign' && guarded(b.at, floor, atom, false))))))) return true
+    for (let cur = i, k = enclosing(code, cur, floor); k >= floor; cur = k, k = k > floor ? enclosing(code, k, floor) : -1) {
+      const tops = [] // cur 앞, 같은 깊이의 글자 위치 (뒤에서 앞으로)
+      for (let p = cur - 1; p > k; p--) { tops.push(p); if (')}]'.includes(code[p])) { const o = openOf(code, p); if (o > k) p = o } }
+      // 조건 ? 여기 : … · 조건 && 여기
+      for (let n = 0; n < tops.length; n++) {
+        const p = tops[n], c = code[p]
+        if (',;:'.includes(c) || (c === '=' && !'=!<>'.includes(code[p - 1]) && code[p + 1] !== '=')) break
+        const and = c === '&' && code[p - 1] === '&', ask = c === '?' && !'.?'.includes(code[p + 1]) && code[p - 1] !== '?'
+        if (c === '|' || (c === '?' && code[p + 1] === '?')) break
+        if (!and && !ask) continue
+        let a = k + 1
+        for (const q of tops.slice(n + 1)) {
+          if (',;:'.includes(code[q]) || (code[q] === '?' && !'.?'.includes(code[q + 1]) && code[q - 1] !== '?') || code.slice(q - 2, q + 1) === '...' || code.slice(q - 1, q + 1) === '=>'
+            || (code[q] === '=' && !'=!<>'.includes(code[q - 1]) && !'=>'.includes(code[q + 1]))) { a = q + 1; break }
+          if (code[q] === 'n' && /\breturn$/.test(code.slice(Math.max(0, q - 6), q + 1))) { a = q + 1; break }
+        }
+        if (holds(a, and ? p - 1 : p, true, atom)) return true
+        if (and) break
+      }
+      for (const p of tops) { // if (조건) return 여기
+        const r = ifCond(p)
+        if (r && /^\s*(?:return\b)?[^;{}\n]*$/.test(code.slice(p + 1, cur)) && holds(...r, true, atom)) return true
+      }
+      if (code[k] !== '{') continue
+      const r = ifCond(back(k, 0)) // if (조건) { 여기 }
+      if (r && holds(...r, true, atom)) return true
+      for (const p of tops) { // if (조건 아님) return …; 여기
+        if (/^(?:case\b|default\s*:)/.test(code.slice(p, p + 10)) && !/[\w$.]/.test(code[p - 1])) break // switch 의 다른 갈래
+        const cond = ifCond(p, true)
+        if (cond && holds(...cond, false, atom) && leaves(p + 1 + code.slice(p + 1).search(/\S/), cur)) return true
+      }
+    }
+    return false
+  }
+
+  // ── 학생이 낸 답을 정답과 견주는 자리 ──
+  const NAMES = `(?<![\\w$])${f.answerNames}(?![\\w$])`
+  const field = new RegExp(`${NAMES}|\\.(?:answers?|correct|solution)(?![\\w$]|\\??\\.length)`)
+  // 값 전체가 정답인 이름만 정답으로 봄: q.correctAnswerId · new Set(정답들) · choices.find((c) => c.isCorrect). 정답을 안에 품은 quiz 는 아님
+  const isAnswerValue = (b) => {
+    if (b.pattern || b.start === undefined || b.kind === 'assign' || b.kind === 'of') return false
+    const init = code.slice(...unwrap(b.start, b.end))
+    if (!new RegExp(NAMES).test(init) || /^\s*\{/.test(init)) return false
+    return new RegExp(`^[\\w$.?![\\]]+\\.${f.answerNames}$`).test(init) || /^(?:new\s+(?:Set|Map)|Object\.fromEntries|Array\.from)\b/.test(init)
+      || /(?:choices|options|answers)[?!]?\.(?:find|filter)\s*\(/.test(init) || new RegExp(`\\.map\\s*\\(\\s*\\(?[\\w$]+\\)?\\s*=>\\s*[\\w$.]+\\.${f.answerNames}\\s*\\)$`).test(init)
+  }
+  const answerSide = (a, b) => field.test(code.slice(a, b)) || roots(a, b).some((r) => visible(r.name, r.at).some(isAnswerValue))
+  const studentSide = (a, b) => roots(a, b).some(({ name, at }) => {
+    if (!submitted(name, at)) return false
+    const chain = name + /^(?:[?!]?\.[\w$]+)*/.exec(code.slice(at + name.length, b))[0]
+    return !/ids?$/i.test(chain) || /choice|opt|answer|pick|select/i.test(chain)
+  })
+  const serverSide = (a, b) => roots(a, b).some(({ name, at }) => !/ids?$/i.test(name + /^(?:[?!]?\.[\w$]+)*/.exec(code.slice(at + name.length, b))[0]) && (trusted(name, at) || (!submitted(name, at) && visible(name, at).some((x) => x.kind === 'param' || x.kind === 'of'))))
+  const gradeSites = (fn) => {
+    const out = [], lo = fn.open + 1, body = code.slice(lo, fn.end)
+    for (const m of allMatches(/(?<![=!<>])[!=]==?(?!=)/g, body)) {
+      const op = lo + m.index, end = op + m[0].length
+      let a = op, b = end
+      while (a > lo && (!',;{(?&|:=['.includes(code[a - 1]) || (code[a - 1] === '?' && code[a] === '.'))) { a--; if (')]}'.includes(code[a])) { const o = openOf(code, a); if (o < lo) break; a = o } if (/^return\b/.test(code.slice(a, a + 7))) { a += 6; break } }
+      while (b < fn.end && !',;)}]?&|:\n'.includes(code[b]) || (code[b] === '?' && code[b + 1] === '.')) { if (PAIRS[code[b]]) { const c = closeOf(code, b); if (c < 0) break; b = c } b++ }
+      if ((answerSide(a, op) && studentSide(end, b)) || (answerSide(end, b) && studentSide(a, op))) out.push(op)
+    }
+    for (const m of allMatches(/([\w$]+)((?:[?!]?\.[\w$]+)*)\s*\(/g, body)) {
+      const at = lo + m.index, open = at + m[0].length - 1, close = closeOf(code, open), name = (m[2].split('.').at(-1) || m[1]).trim()
+      if (close < 0) continue
+      const grader = GRADER.test(name) && serverSide(open + 1, close)
+      const member = /^(?:includes|has|every|some)$/.test(name) && answerSide(at, open - name.length)
+      if ((grader || member) && studentSide(open + 1, close)) out.push(at)
+      // 고른 보기를 찾아 그 보기의 정답 여부를 봄: choices.find((c) => c.id === choiceId)?.isCorrect
+      if (/(?:(?:choices|options|answers)[?!]?\.find|\.(?:choice|option)\.find\w+)$/.test(m[1] + m[2]) && studentSide(open + 1, close)) {
+        const bound = [...bindings(f).values()].flat().find((x) => x.kind === 'const' && !x.pattern && x.start <= at && x.end >= close)
+        if (/^\s*[?!]?\.is_?[cC]orrect\b/.test(code.slice(close + 1, close + 20)) || (bound && new RegExp(`(?<![\\w$.])${esc(bound.name)}[?!]?\\.is_?[cC]orrect\\b`).test(body))) out.push(at)
+      }
+    }
+    return out
+  }
+  const sameBranch = (g, i, floor) => {
+    for (let k = enclosing(code, g, floor); k >= floor; k = k > floor ? enclosing(code, k, floor) : -1) {
+      const before = code.slice(Math.max(0, k - 200), k).trimEnd()
+      if (i > k && i < closeOf(code, k)) {
+        if (!/\)$/.test(before) || !/\bswitch\s*$/.test(code.slice(Math.max(0, openOf(code, back(k, 0)) - 10), openOf(code, back(k, 0))))) return true
+        const [x, y] = g < i ? [g, i] : [i, g]
+        return !allMatches(/\b(?:case\b|default\s*:)/g, code.slice(x, y)).some((m) => enclosing(code, x + m.index, k) === k)
+      }
+      if (code[k] === '{' && (/\belse$/.test(before) || ifCond(back(k, 0)))) return false
+      if (code[k] === '{' && /\)$/.test(before) && /\bswitch\s*$/.test(code.slice(Math.max(0, openOf(code, back(k, 0)) - 10), openOf(code, back(k, 0))))) return false
+    }
+    return true
+  }
+  const handlers = new Map()
+  const handler = (fn) => {
+    if (handlers.has(fn)) return handlers.get(fn)
+    const action = actions.includes(fn)
+    let route = '' // app.post("/submit", wrap(async (req, res) => …)) 에서 post
+    for (let k = enclosing(code, fn.index); k >= 0 && code[k] === '(' && !route; k = enclosing(code, k)) route = /\.(get|post|put|patch|delete|all|use)\s*$/.exec(code.slice(Math.max(0, k - 12), k))?.[1] ?? ''
+    const named = action || /^(?:POST|PUT|PATCH)$/.test(fn.name) || /^(?:post|put|patch)$/.test(route)
+    const byMethod = !named && /\bmethod\s*[!=]==?\s*(['"])(?:POST|PUT|PATCH)\1/.test(text.slice(fn.open, fn.end))
+    if (!named && !byMethod) { handlers.set(fn, null); return null }
+    mine.add(fn)
+    const info = { byMethod, sites: gradeSites(fn) }
+    handlers.set(fn, info)
+    return info
+  }
+  const graded = (i, fn, info) => {
+    let span = null // 이 자리를 담은 가장 바깥 식
+    for (let k = enclosing(code, i, fn.open + 1); k > fn.open; k = enclosing(code, k, fn.open + 1)) if (!isBlock(k)) span = [k, closeOf(code, k)]
+    return info.sites.some((g) => (g < i || (span && g > span[0] && g < span[1])) && sameBranch(g, i, fn.open))
+  }
+
+  // ── 정답과 함께 나가는 나머지 값 ──
+  // 문항을 통째로 담으면 아직 풀지 않은 문항의 정답까지 나감. 안전하다고 알아본 값만 허용
+  const checking = new Set(), checked = new Map()
+  const safeName = (name, i) => {
+    if (/^(?:true|false|null|undefined|NaN)$/.test(name)) return true
+    const list = visible(name, i)
+    if (!list.length) return false
+    return list.every((b) => {
+      if (checked.has(b)) return checked.get(b)
+      if (checking.has(b)) return true
+      checking.add(b)
+      const ok = safeBinding(b, name, i)
+      checking.delete(b)
+      checked.set(b, ok)
+      return ok
+    })
+  }
+  const receiverOf = (open) => { // 콜백을 받는 호출의 대상: 여기.map( … )
+    const m = /[?!]?\.(?:map|flatMap|filter|find|some|every|forEach|sort|toSorted)\s*$/.exec(code.slice(Math.max(0, open - 20), open))
+    return m ? operandStart(open - m[0].length) : null
+  }
+  const operandStart = (end) => { // end 에서 끝나는 a.b(…)[…] 의 범위
+    let a = end
+    for (;;) {
+      const p = back(a, 0)
+      if (')]'.includes(code[p])) { const o = openOf(code, p); if (o < 0) return null; a = o; if (code[p] === ')' && !/[\w$>]\s*$/.test(code.slice(Math.max(0, o - 4), o))) return [a, end]; continue }
+      if ('?!'.includes(code[p])) { a = p; continue }
+      const w = /[\w$]+$/.exec(code.slice(Math.max(0, p - 60), p + 1))
+      if (!w) return a < end ? [a, end] : null
+      a = p + 1 - w[0].length
+      const q = back(a, 0)
+      if (code[q] !== '.' || code[q - 1] === '.') return [a, end]
+      a = code[q - 1] === '?' ? q - 1 : q
+    }
+  }
+  const exact = new RegExp(`^${f.answerNames}$`), used = new Map()
+  // 함께 보내도 되는 필드 이름인가. 목록(s 로 끝남)이거나, 이 파일에서 그 안의 정답을 꺼내 쓰는 이름이면 문항으로 봄
+  const fieldOk = (name) => {
+    if (exact.test(name)) return true
+    if (WHOLE.test(name) || schema?.rels.has(name) || (/s$/i.test(name) && !PLURAL_OK.test(name))) return false
+    if (!used.has(name)) used.set(name, new RegExp(`(?<![\\w$])${esc(name)}[?!]?(?:\\[[^\\]]*\\]|\\.(?:at|find)\\s*\\([^()]*\\))?[?!]?\\.${f.answerNames}(?![\\w$])`
+      + `|(?<![\\w$])${esc(name)}[?!]?\\.\\w+\\s*\\(\\s*\\(?\\s*([\\w$]+)\\s*\\)?\\s*=>[^;\\n]*?(?<![\\w$.])\\1[?!]?\\.${f.answerNames}(?![\\w$])`).test(code))
+    return !used.get(name)
+  }
+  const rested = (b, name) => new RegExp(`\\.\\.\\.\\s*${esc(name)}(?![\\w$])`).test(code.slice(b.at, closeOf(code, b.at)))
+  const picked = (b, name) => { // const { id, prompt } = q · ({ id, prompt }) => …
+    const pattern = code.slice(b.at, closeOf(code, b.at)), source = new RegExp(`([\\w$]+)\\s*:\\s*${esc(name)}(?![\\w$])`).exec(pattern)?.[1] ?? name
+    return code[b.at] === '{' && !rested(b, name) && !new RegExp(`\\[[^\\]]*(?<![\\w$])${esc(name)}(?![\\w$])`).test(pattern) && fieldOk(source) && fieldOk(name)
+  }
+  const safeBinding = (b, name, i) => {
+    if (b.member) return b.start !== undefined && splitAt(code, b.start, b.end, ',').every(([x, y]) => safePart(x, y, false)) // payload.next = … · Object.assign(payload, …)
+    if (b.kind === 'import') return /^[A-Z][A-Z0-9_]*$/.test(name) && fieldOk(name) // PRAISE 같은 상수. 정답이 든 데이터는 따로 잡음
+    if (b.kind === 'param') {
+      if (own(name, i) || /^(?:i|idx|index|n)$/.test(name)) return true
+      if (b.pattern) return picked(b, name)
+      const from = receiverOf(enclosing(code, b.open + (code[b.open] === '(' ? 0 : 1)))
+      return !!from && safe(...from)
+    }
+    if (b.start === undefined) return true
+    if (b.kind === 'of') return safe(b.start, b.end)
+    if (b.pattern) {
+      if (own(name, i) || picked(b, name)) return true
+      const all = code[b.at] === '[' ? /^(?:await\s+)?Promise\.all\s*\(\s*\[/.exec(code.slice(b.start, b.end)) : null
+      if (!all) return code[b.at] === '{' && !rested(b, name) && safe(b.start, b.end)
+      const n = splitAt(code, b.at + 1, closeOf(code, b.at), ',').findIndex(([x, y]) => trimRange(code, x, y)[1] - trimRange(code, x, y)[0] === name.length && code.slice(...trimRange(code, x, y)) === name)
+      const open = b.start + all[0].length - 1, item = splitAt(code, open + 1, closeOf(code, open), ',')[n]
+      return !!item && safe(...item)
+    }
+    return safe(b.start, b.end)
+  }
+  const safe = (a, b, key = '') => {
+    [a, b] = unwrap(a, b)
+    if (BENIGN.test(text.slice(a, b)) || /^(?:['"`]|[-+]?\d)/.test(text.slice(a, b))) return true
+    const ask = ternaryAt(code, a, b)
+    if (ask) return safe(ask[0] + 1, ask[1], key) && safe(ask[1] + 1, b, key)
+    for (const op of ['??', '||']) { const parts = splitAt(code, a, b, op); if (parts.length > 1) return parts.every(([x, y]) => safe(x, y, key)) }
+    const and = splitAt(code, a, b, '&&')
+    if (and.length > 1) return safe(...and.at(-1), key)
+    if (code[a] === '!') return true
+    if (['===', '!==', '==', '!=', '>=', '<=', ' > ', ' < ', ' in ', ' + ', ' - ', ' * ', ' / ', ' % '].some((op) => splitAt(code, a, b, op).length > 1)) return true
+    if ((code[a] === '{' || code[a] === '[') && closeOf(code, a) === b - 1) return splitAt(code, a + 1, b - 1, ',').every(([x, y]) => safePart(x, y, code[a] === '{'))
+    if (/^new\s+Date\b/.test(code.slice(a, b))) return true
+    // a.b(…).c
+    const root = /^[A-Za-z_$][\w$]*/.exec(code.slice(a, b))?.[0]
+    if (!root) return false
+    let i = a + root.length, last = root, dotted = false, ok = null // ok: 지금까지의 값이 안전한가 (null 이면 아직 이름뿐)
+    const mineOnly = own(root, a), local = () => mineOnly || safeName(root, a), now = () => ok ?? (dotted ? local() || fieldOk(last) : local())
+    while (i < b) {
+      const rest = code.slice(i, Math.min(b, i + 200)), prop = /^\s*[?!]?\.\s*([\w$]+)/.exec(rest)
+      if (prop) { // 필드 하나를 꺼내면 이름으로 판단
+        const open = i + prop[0].length + /^\s*/.exec(code.slice(i + prop[0].length, b))[0].length
+        if (code[open] !== '(') { last = prop[1]; dotted = true; ok = ok && fieldOk(last) ? true : null; i += prop[0].length; continue }
+        const close = closeOf(code, open), before = ok ?? (local() || (dotted && /^(?:choices|options|tags|hints)$/.test(last)))
+        if (close < 0) return false
+        if (/^(?:map|flatMap|\$transaction)$/.test(prop[1])) ok = safeCallback(open, close)
+        else if (/^(?:filter|slice|sort|toSorted|reverse|toReversed|at|find|concat|flat|get)$/.test(prop[1])) ok = before
+        else if (prop[1] === 'reduce') ok = /,\s*\d+\s*$/.test(code.slice(open, close))
+        else ok = /^(?:Math|Date|Number|Object\.keys)$/.test(root) || /^(?:toFixed|toISOString|toString|toLocale\w+|join|trim|padStart|getTime|includes|has|some|every|indexOf|now)$/.test(prop[1]) || safeCall(prop[1], key, open, close)
+        last = prop[1]; dotted = true; i = close + 1
+        continue
+      }
+      const open = i + /^\s*(?:\?\.)?/.exec(rest)[0].length, close = PAIRS[code[open]] ? closeOf(code, open) : -1
+      if (close < 0) return false
+      if (code[open] === '[') ok = ok ?? local()
+      else if (code[open] === '(') ok = /^(?:String|Number|Boolean|parseInt|parseFloat)$/.test(root) || safeCall(root, key, open, close)
+      else return false
+      dotted = true; i = close + 1
+    }
+    return now()
+  }
+  const safeCall = (name, key, open, close) => GRADER.test(name) || (splitAt(code, open + 1, close, ',').every(([x, y]) => safePart(x, y, false)) && !WHOLE.test(name) && !DB_WRITE.test(name) && (TEXTUAL.test(name) || (!LOOKUP.test(name) && TEXTUAL.test(key))))
+  const safeCallback = (open, close) => {
+    const m = /^\s*(?:async\s*)?(?:\([^()]*\)|[\w$]+)\s*=>\s*/.exec(code.slice(open + 1, close))
+    if (!m) return false
+    const at = open + 1 + m[0].length
+    if (code[at] !== '{') return safe(at, splitAt(code, at, close, ',')[0][1])
+    const end = closeOf(code, at)
+    return allMatches(/\breturn\b[ \t]*/g, code.slice(at, end)).every((r) => { const x = at + r.index + r[0].length; return safe(x, exprEnd(code, x)) })
+  }
+  const safePart = (a, b, object) => {
+    [a, b] = trimRange(code, a, b)
+    if (a >= b) return true
+    if (code.startsWith('...', a)) return safe(a + 3, b)
+    const key = object ? /^(?:['"]?([\w$-]+)['"]?|\[[^\]]*\])\s*:/.exec(text.slice(a, b)) : null
+    return key ? safe(a + key[0].length, b, key[1] ?? '') : safe(a, b)
+  }
+  const parts = new Map()
+  const whole = (x) => {
+    if (x.tainted && !x.raw && !safeName(x.what, x.index)) return true // payload.next = 문항 처럼 나중에 붙인 것까지 봄
+    const outer = functions(f).filter((fn) => fn.open < x.index && fn.end > x.index).reduce((m, fn) => Math.min(m, fn.open), Infinity)
+    if (outer === Infinity) return true
+    for (let k = enclosing(code, x.index, outer + 1); k > outer; k = enclosing(code, k, outer + 1)) {
+      if (isBlock(k)) continue
+      if (code[k] === '(' && /\b(?:if|while|for|switch|catch)\s*$/.test(code.slice(Math.max(0, k - 10), k))) continue
+      if (!parts.has(k)) parts.set(k, splitAt(code, k + 1, closeOf(code, k), ',').map(([a, b]) => ({ a, b })))
+      const response = code[k] === '(' && /(?:\.json|\bResponse)\s*(?:<[^()]*>)?\s*$/.test(code.slice(Math.max(0, k - 60), k)) // 둘째 인자는 상태와 헤더
+      for (const part of parts.get(k)) {
+        const { a, b } = part
+        if (x.index < a || x.index >= b) { if (!response && !(part.safe ??= safePart(a, b, code[k] === '{'))) return true; continue }
+        const ask = ternaryAt(code, a, b) // 조건 ? 이 값 : 다른 값
+        if (ask && x.index > ask[0] && !(x.index < ask[1] ? safe(ask[1] + 1, b) : safe(ask[0] + 1, ask[1]))) return true
+      }
+    }
+    return false
+  }
+  return {
+    whole,
+    at: (x) => (x.revealed ? !whole(x) : false) || !x.raw && functions(f).some((fn) => {
+      if (fn.open >= x.index || fn.end <= x.index) return false
+      const info = handler(fn)
+      return !!info && info.sites.length > 0 && graded(x.index, fn, info) && guarded(x.index, fn.open, isFormative) && (!info.byMethod || guarded(x.index, fn.open, isPost)) && !whole(x)
+    }),
+  }
+}
+
+// 브라우저 코드에서, 서버가 제출 뒤에 공개하기로 한 이름을 채점 결과에서 읽는가. 알아보지 못하면 문항이 든 정답으로 봄
+const RESULT = /(?<!search)(?:results?|feedbacks?|reviews?|graded|submissions?|reveals?|outcomes?)$|^submi\w*(?<!question|quiz|choice|option|item|button|form)$/i
+function readsResult(f, s, e) {
+  const { code, text } = f, name = text.slice(s, e)
+  const named = (x) => !!x && RESULT.test(x.replace(/Props$/, ''))
+  const namedScreen = (x) => named(x.replace(/(?:Panel|Card|View|Box|List|Banner|Message|Screen|Section)$/, ''))
+  // data·res 처럼 뜻이 넓은 이름은 제출 요청에서 온 값일 때만
+  const fromSubmit = (x, i, depth = 0) => {
+    const from = (bindings(f).get(x) ?? []).filter((b) => b.lo < i && b.hi >= i)
+    return depth < 4 && from.length > 0 && from.every((b) => {
+      if (b.kind !== 'const' || b.start === undefined) return false
+      return submitInit(text.slice(b.start, b.end), b.start, depth)
+    })
+  }
+  const submitInit = (raw, i, depth = 0) => {
+    const init = raw.trim().replace(/\s+as\s+[\w$.<>[\]| ]+$/, '').replace(/^\(([\s\S]*)\)$/, '$1')
+    if (/\/(?:start|begin|next|questions?|quiz(?:zes)?|load)\/?['"`?]/.test(init)) return false // 문제를 받아 오는 요청
+    return /\bmethod\s*:\s*['"](?:POST|PUT|PATCH)['"]|^(?:await\s+)?(?:submit|grade|check)\w*\s*\(|^(?:React\.)?use(?:ActionState|FormState)\s*\(\s*(?:submit|grade|check)\w*|^useMutation\s*\([\s\S]*\b(?:submit|grade|check)[A-Z]\w*/.test(init)
+      || fromSubmit(/^(?:await\s+)?([\w$]+)[?!]?\.json\s*\(\s*\)$/.exec(init)?.[1], i, depth + 1)
+  }
+  // result · result.answers · data.results[0]. 문항으로 끝나면 결과가 아님
+  const isResult = (chain, i) => {
+    const parts = chain.replace(/\[[^\]]*\]|[?!]/g, '').split('.').filter(Boolean)
+    return parts.length > 0 && !/(?:question|quiz|quizzes|questions|choices?|options?)$/i.test(parts.at(-1)) && (parts.some(named) || fromSubmit(parts[0], i))
+  }
+  const overResults = (open) => { const m = /([\w$.?![\]]+?)[?!]?\.(?:map|flatMap|filter|find|some|every|forEach)\s*\(\s*$/.exec(code.slice(Math.max(0, open - 120), open)); return !!m && isResult(m[1], open) }
+  const readAt = (i) => {
+    const chain = /([\w$][\w$.?![\]]*)\.$/.exec(code.slice(Math.max(0, i - 80), i))?.[1], base = chain && /^[\w$]+(?=[?!]?$)/.exec(chain)?.[0]
+    if (!chain) return false
+    const from = (bindings(f).get(base) ?? []).filter((b) => b.lo < i && b.hi >= i)
+    return isResult(chain, i) || (from.length > 0 && from.every((b) => (b.kind === 'param' ? overResults(b.open) : b.kind === 'const' && !b.pattern && b.start !== undefined && isResult(/^([\w$.?!]+?)[?!]?(?:\.(?:find|at)\s*\([\s\S]*\)|\[[^\]]*\])[?!]?$/.exec(code.slice(b.start, b.end))?.[1] ?? '', b.start))))
+  }
+  if (code[s - 1] === '.') return readAt(s)
+  const value = /^(?:['"]?\s*:\s*|\s*=\s*\{\s*)([\w$.?![\]]+)/.exec(text.slice(e, e + 120)) // 키와 JSX prop
+  if (value && value[1].endsWith(`.${name}`)) return readAt(e + value[0].length - name.length)
+  const declared = (i) => { // 구조분해나 타입 선언 안의 이름이면 어디서 왔는지, 아니면 null
+    const open = enclosing(code, i), close = open < 0 ? -1 : closeOf(code, open)
+    if (close < 0 || code[open] !== '{') return null
+    const type = /\b(?:interface|type)\s+([\w$]+)[^;{}]*$/.exec(code.slice(Math.max(0, open - 120), open))
+    if (type && type[1] === 'Props') { // 이 타입을 받는 컴포넌트 이름으로 판단
+      const owners = allMatches(/\bfunction\s+([A-Z][\w$]*)\s*\(\s*\{[^{}]*\}\s*:\s*Props\b|\bconst\s+([A-Z][\w$]*)\s*=\s*\(\s*\{[^{}]*\}\s*:\s*Props\b/g, code)
+      return owners.length > 0 && owners.every((m) => namedScreen(m[1] ?? m[2]))
+    }
+    if (type) return named(type[1])
+    const after = code.slice(close + 1, close + 160), eq = /^\s*(?::[^=;)]*)?=(?![=>])\s*(?:await\s+)?([\w$.?![\]]+)\s*(?:[;\n,)]|$)/.exec(after)
+    if (eq) return isResult(eq[1], i)
+    const call = /^\s*(?::[^=;)]*)?=(?![=>])\s*/.exec(after)
+    if (call) return submitInit(text.slice(close + 1 + call[0].length, exprEnd(code, close + 1 + call[0].length)), i)
+    if (/\b(?:const|let|var)\s*$/.test(code.slice(Math.max(0, open - 8), open))) return false
+    const typed = /^\s*:\s*([\w$]+)\s*[,)]/.exec(after)
+    if (typed && typed[1] !== 'Props') return named(typed[1])
+    if (/^\s*(?::|\))/.test(after)) { // function ResultPanel({ correctAnswerId }: Props)
+      const owner = /\bfunction\s+([A-Z][\w$]*)\s*\(\s*$|\bconst\s+([A-Z][\w$]*)\s*=\s*\(\s*$/.exec(code.slice(Math.max(0, open - 80), open))
+      if (owner) return namedScreen(owner[1] ?? owner[2])
+      if (typed) return false
+    }
+    if (/^\s*[,)]/.test(after) && code[enclosing(code, open)] === '(' && /^\s*\)?\s*=>/.test(code.slice(closeOf(code, enclosing(code, open)), closeOf(code, enclosing(code, open)) + 8))) return overResults(enclosing(code, open))
+    return null
+  }
+  const here = declared(s)
+  if (here !== null) return here
+  if (/^['"]?\s*:/.test(text.slice(e, e + 10))) return false
+  const all = allMatches(new RegExp(`(?<![\\w$.])${esc(name)}(?![\\w$])`, 'g'), code).map((m) => declared(m.index)).filter((x) => x !== null)
+  return all.length > 0 && all.every(Boolean)
 }
 
 function checkAnswerExposure(f, ctx, hit) {
@@ -685,6 +1298,7 @@ function checkAnswerExposure(f, ctx, hit) {
     const states = new Set(allMatches(/\[\s*([\w$]+)\s*,[^\]]*\]\s*=\s*(?:React\.)?useState\b/g, f.code).map((m) => m[1]))
     for (const m of allMatches(token, f.text)) {
       if (typeBodies.some(([a, b]) => m.index > a && m.index < b)) continue
+      if (ctx.revealed.has(m[0]) && readsResult(f, m.index, m.index + m[0].length)) continue
       const isBool = /^is_?correct$/i.test(m[0])
       const before = f.text[m.index - 1], after = f.text.slice(m.index + m[0].length)
       // isCorrect 는 데이터에 값으로 박혀 있거나(isCorrect: true) 선택지가 들고 있을 때(choice.isCorrect)만 노출.
@@ -712,7 +1326,6 @@ function checkAnswerExposure(f, ctx, hit) {
   }
   // 서버 파일: 응답 본문과 서버 액션의 반환값
   const { code } = f
-  const tainted = taintedVars(f, ctx)
   const payloads = []
   for (const m of allMatches(/(?:\.json|\bres(?:ponse)?(?:\.status\([^)]*\))?\.send|\bnew\s+(?:Next)?Response)\s*(?:<[^()]*>)?\s*\(/g, code)) {
     const open = m.index + m[0].length - 1, end = closeOf(code, open)
@@ -734,11 +1347,20 @@ function checkAnswerExposure(f, ctx, hit) {
       if (end > 0 && !fns.some((fn) => fn.open < m.index && fn.end > m.index)) payloads.push([open + 1, end])
     }
   }
+  const reveal = formativeReveal(f, actions, ctx.schema)
+  const allowed = (x) => {
+    if (!reveal.at(x)) return false
+    for (const name of x.names ?? [x.what]) ctx.revealed.add(name)
+    ctx.reveals.push({ file: f.rel, line: lineOf(f, x.index) })
+    return true
+  }
+  const tainted = taintedVars(f, ctx, allowed, reveal.whole)
   const seen = new Set()
   const report = (list, where) => {
     for (const x of list) {
       if (seen.has(x.index)) continue
       seen.add(x.index)
+      if (allowed(x)) continue
       hit('answer-exposure', f, x.index, x.tainted ? `정답이 든 ${x.what} 를 그대로 ${where}` : `${where}에 ${x.what}`)
     }
   }
@@ -752,7 +1374,7 @@ function checkAnswerExposure(f, ctx, hit) {
       if (allMatches(new RegExp(`\\s(${ANSWER})\\s*=`, 'g'), t.src).some((x) => !picked(x[1]))) { hit('answer-exposure', f, t.index, '정답 데이터를 컴포넌트 prop으로 전달'); continue }
       for (const m of allMatches(/=\s*\{|\{\s*\.\.\./g, code.slice(t.index, t.end))) {
         const open = t.index + m.index + m[0].indexOf('{'), close = closeOf(code, open)
-        if (close > 0 && leaks(f, open + 1, close, tainted, ctx.schema).length) { hit('answer-exposure', f, t.index, '정답 데이터를 컴포넌트 prop으로 전달'); break }
+        if (close > 0 && leaks(f, open + 1, close, tainted, ctx.schema).some((x) => !x.revealed)) { hit('answer-exposure', f, t.index, '정답 데이터를 컴포넌트 prop으로 전달'); break }
       }
     }
   }
@@ -916,6 +1538,14 @@ export function analyze(root, { paths = [], files: only = null, selfCritique = f
     }
     findings.push(item)
   }
+  // 서버가 제출 뒤에 공개하는 이름을 먼저 모음. 일부 경로만 검사할 때도 프로젝트 전체에서 찾음
+  Object.assign(ctx, { revealed: new Set(), reveals: [] })
+  if (files.some((f) => ctx.client.has(f))) {
+    const every = paths.length ? collect(root, []).map((rel) => load(root, rel)).filter((f) => !f.config) : files
+    const whole = paths.length ? Object.assign(projectModel(root, every, readPkg(root)), { revealed: ctx.revealed, reveals: [] }) : ctx
+    for (const f of every) if (!whole.client.has(f)) checkAnswerExposure(f, whole, () => {})
+    ctx.reveals = []
+  }
   for (const f of all) {
     if (f.rel.endsWith('.prisma')) continue
     checkSecrets(f, hit)
@@ -935,6 +1565,7 @@ export function analyze(root, { paths = [], files: only = null, selfCritique = f
     fileCount: files.filter((f) => !f.rel.endsWith('.prisma')).length,
     findings: pick(findings).sort((a, b) => order[a.sev] - order[b.sev] || a.file.localeCompare(b.file) || a.line - b.line),
     ignored: pick(ignored), badIgnores: pick(badIgnores), checks: [],
+    reveals: pick([...new Map(ctx.reveals.map((x) => [`${x.file}:${x.line}`, x])).values()]).filter((x) => !findings.some((y) => y.rule === 'answer-exposure' && y.file === x.file && y.line === x.line)),
   }
 }
 
@@ -1037,8 +1668,8 @@ async function main(argv) {
   if (flags.has('--full') && result.fileCount) result.checks = await fullChecks(root)
   const s = score(result)
   if (flags.has('--json')) {
-    const { findings, ignored, badIgnores, checks, fileCount } = result
-    console.log(JSON.stringify({ verdict: s.verdict, score: s.value, fileCount, findings, ignored, badIgnores, checks }, null, 2))
+    const { findings, ignored, badIgnores, reveals, checks, fileCount } = result
+    console.log(JSON.stringify({ verdict: s.verdict, score: s.value, fileCount, findings, ignored, badIgnores, reveals, checks }, null, 2))
   } else {
     if (!flags.has('--quiet')) {
       if (s.verdict === 'SETUP_REQUIRED') console.log('검사할 코드 파일이 없습니다. 앱이 아직 없다면 /quickstart 로 시작하세요.')
@@ -1050,6 +1681,7 @@ async function main(argv) {
         else console.log(k.ok ? `✅ ${k.label}` : `🟡 HIGH [${k.label}] 실패\n${k.output.replace(/^/gm, '   ')}`)
       }
       for (const x of result.ignored) console.log(`ℹ️  예외 [${x.rule}] ${x.file}:${x.line} — ${x.reason}`)
+      for (const x of result.reveals) console.log(`ℹ️  형성평가 제출 뒤 정답 공개 ${x.file}:${x.line} — 낸 문항의 정답만 나가는지 확인하세요`)
       for (const x of result.badIgnores) console.log(`⚠️  이유 없는 harness-ignore 는 적용되지 않습니다: ${x.file}:${x.line}`)
     }
     console.log(s.line)

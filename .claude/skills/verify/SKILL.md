@@ -40,5 +40,7 @@ bash .claude/skills/verify/verify.sh --full
 의도한 코드가 걸리면 그 줄이나 바로 윗줄에 이유를 적는다. 이유가 없으면 적용되지 않고, 적용된 예외는 매번 출력된다.
 
 ```ts
-// harness-ignore answer-exposure: 형성평가 제출 후 본인 답안의 채점 결과
+// harness-ignore negative-feedback: 피해야 할 문구를 보여 주는 교사용 예시
 ```
+
+형성평가에서 제출한 뒤 정답을 공개하는 코드는 예외를 달지 않아도 된다. 채점하는 처리 안에서 `quiz.type === "FORMATIVE"`를 확인하면 통과한다. 자세한 조건은 `docs/verification-rubric.md`.

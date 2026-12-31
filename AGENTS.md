@@ -133,7 +133,7 @@ Evaluator 결과 → PASS/FAIL + 근거를 메인 세션에 반환
 검토 전 아래 파일 쌍을 동시에 열어 shape을 교차 확인한다:
 ```
 API route  (src/api/**)  ↔  프론트 훅 (src/hooks/**)
-  → quiz.type 실제 사용 여부, isCorrect 노출 여부
+  → quiz.type 실제 사용 여부, 정답 필드가 형성평가의 제출 응답에만 있는지
 
 DB 스키마  (prisma/schema.prisma)  ↔  API 비즈니스 로직
   → maxAttempts 기본값, showAnswerAfter 설정

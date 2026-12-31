@@ -43,7 +43,23 @@
 
 **검사 범위**: `node_modules`·`__tests__`·`__mocks__`·`generated`와 테스트 파일(`*.test.*`·`*.spec.*`)은 건너뜁니다. `tests`·`test`·`e2e`·`docs`·`public`·`build`·`dist`·`out`·`coverage`는 프로젝트 맨 위(또는 `package.json`이 있는 폴더 바로 아래)에 있을 때만 건너뜁니다. `src/app/test/page.tsx`나 `src/components/test/` 같은 폴더는 검사합니다.
 
-**응답에 `isCorrect`를 넣는 경우**: 제출한 뒤 본인 답안의 채점 결과를 돌려주는 코드도 `answer-exposure`로 잡힙니다. 형성평가의 즉시 피드백처럼 의도한 것이라면 그 줄 위에 이유를 적은 `harness-ignore`를 답니다. 총괄평가에서는 점수와 안내 문구만 보내세요. 화면에서 `result.isCorrect`를 읽는 코드는 잡지 않고, `choice.isCorrect`처럼 선택지가 정답 여부를 들고 있을 때만 잡습니다.
+**형성평가에서 제출한 뒤 정답을 공개하는 경우**: 아래 세 가지가 코드로 드러나면 `answer-exposure`로 잡지 않고, 공개하는 위치를 `ℹ️`로 알려 줍니다. 총괄평가에서는 `isCorrect`를 포함해 어떤 정답 필드도 허용하지 않습니다.
+
+1. 학생이 낸 답을 정답과 견주는 처리 안이고, 견주는 코드와 같은 갈래다(`POST`·`PUT`·`PATCH`, 서버 액션). 문항을 내려주기만 하는 API는 해당하지 않습니다.
+2. 서버가 id로 조회한 평가 유형을 `quiz.type === "FORMATIVE"`로 확인한 자리다. `if`, 삼항, `&&`, 먼저 돌려보내기(`if (quiz.type !== "FORMATIVE") return …`), 조건을 담은 `const`를 알아봅니다. `body.type`처럼 요청에서 온 값은 학생이 바꿀 수 있어 인정하지 않고, `=== "SUMMATIVE"`로만 걸러 낸 나머지도 인정하지 않습니다.
+3. 응답에 필드를 골라 담았다. 정답과 함께 나가는 나머지 값도 봅니다. 문항을 통째로(`quiz`, `...q`, `questions[i + 1]`, `shuffle(questions)`, `payload.next = 문항`) 보내면 답하지 않은 문항의 정답까지 나가므로 잡고, `q.id`·`q.prompt`처럼 꺼낸 필드, 비교·계산식, 안내 문구, 채점 결과는 통과합니다.
+
+알아보지 못한 모양은 허용하지 않습니다. `switch (quiz.type)`, `isFormative(quiz)`, `nextQuestion: toPublic(next)`처럼 규칙을 지켰는데도 걸리면 위의 모양으로 바꿔 쓰거나 이유를 적은 `harness-ignore`를 답니다. 다음 문항을 함께 보낼 때는 `{ id: next.id, prompt: next.prompt }`처럼 그 자리에서 필드를 고르세요. 채점은 정답 필드와 학생이 낸 값의 비교(`q.correctAnswerId === body.answer`)나 `gradeQuiz(quiz, answers)`·`checkAnswer(q, answer)` 같은 이름의 호출로 알아봅니다. 조회 함수는 `load`·`find`·`get`·`fetch` 등으로 시작하는 이름이거나 `db`·`prisma`·`supabase` 호출이어야 서버 값으로 봅니다.
+
+다음은 검사하지 못하므로, `ℹ️`가 나오면 독립 검토에서 일부만 답해 제출해 보고 확인하세요.
+
+- 학생이 **답을 낸 문항만** 담았는지
+- 유형을 확인한 퀴즈와 정답을 꺼낸 퀴즈가 같은지
+- `choices`·`options`를 통째로 보낼 때 보기마다 정답 여부가 들었는지. Prisma 스키마나 같은 파일에서 드러날 때만 잡으므로 `choices.map((c) => ({ id: c.id, text: c.text }))`로 골라 담으세요
+- 이름이 단수인 필드(`set.extra`)에 문항이 통째로 들어 있는지
+- 채점처럼 보이는 비교나 호출이 정말 채점인지 (`scoreAttempt(quiz, seed)`)
+
+화면에서는 서버가 이렇게 공개한 이름을 채점 결과에서 읽는 코드(`result.correctAnswerId`, `results.map((r) => r.correctAnswerId)`, `POST`로 제출해 받은 `data.correctAnswerId`)만 잡지 않습니다. 문항·선택지에서 읽거나 어디서 온 값인지 알아보지 못하면 잡습니다.
 
 **한계**: 정규식으로 코드 모양을 보는 검사입니다. 다음은 알아보지 못합니다.
 
@@ -84,8 +100,8 @@
 
 | 심각도 | 항목 | 측정 방법 |
 |---|---|---|
-| 🔴 CRITICAL | API 응답에 `isCorrect` 미포함 | 자동 (`answer-exposure`) |
-| 🔴 CRITICAL | API 응답에 `correctAnswerId` 미포함 | 자동 (`answer-exposure`) |
+| 🔴 CRITICAL | 제출 전후 모두 API 응답에 `isCorrect` 미포함 | 자동 (`answer-exposure`) |
+| 🔴 CRITICAL | 제출 전후 모두 API 응답에 `correctAnswerId` 미포함 | 자동 (`answer-exposure`) |
 | 🔴 CRITICAL | 채점 로직이 서버에만 존재 | API route 파일에만 채점 코드 확인 |
 | 🟡 HIGH | `quiz.type` 필드 존재 (`FORMATIVE` or `SUMMATIVE`) | DB 스키마 + API 응답 확인 |
 | 🟡 HIGH | 총괄평가 `maxAttempts === 1` | Quiz 설정 확인 |
@@ -98,6 +114,7 @@
 |---|---|---|
 | 🟡 HIGH | 형성평가 `maxAttempts === null` (무제한) | Quiz 설정 확인 |
 | 🟡 HIGH | 형성평가 `showAnswerAfter === "IMMEDIATELY"` | Quiz 설정 확인 |
+| 🔴 CRITICAL | 제출한 뒤에만, 답을 낸 문항의 정답만 공개 | 제출 전은 자동 (`answer-exposure`), 답을 낸 문항인지는 실제 응답으로 확인 |
 | 🟡 HIGH | 오답 즉시 피드백 + 힌트 제공 | UI 확인 |
 | 🟡 HIGH | 재시도 버튼 항상 표시 | UI 컴포넌트 확인 |
 
