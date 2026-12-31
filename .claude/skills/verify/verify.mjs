@@ -230,7 +230,7 @@ function exprEnd(code, i) {
     if (c === '\n') {
       let k = i + 1
       while (k < code.length && /\s/.test(code[k])) k++
-      const continues = '.?:&|+-*/=%'.includes(code[k] ?? '') || '=([{,.?:&|+-*/%!'.includes(last) || (last === '>' && code[lastAt - 1] === '=')
+      const continues = '.?:&|+-*/=%'.includes(code[k] ?? '') || '=([{,.?:&|+-*/%'.includes(last) || (last === '>' && code[lastAt - 1] === '=')
       if (!continues) return i
       continue
     }
@@ -479,11 +479,12 @@ function leaks(f, a, b, tainted = [], schema = null) {
   for (const x of quizAnswers(f, a, b)) if (!dropped(x.index)) out.push({ ...x, raw: !/^['"]?\s*:\s*[\w$]+\??\./.test(text.slice(x.index + x.what.length, x.index + x.what.length + 60)) })
   for (const t of tainted) {
     for (const m of allMatches(new RegExp(`(?<![\\w$]|(?<!\\.\\.)\\.)${esc(t.name)}(?![\\w$])`, 'g'), code.slice(a, b))) {
-      const s = a + m.index
+      let s = a + m.index
       if (s < t.lo || s > t.hi) continue
       let e = s + t.name.length
+      if (t.paths) { const range = reach(code, s, t); if (!range) continue; [s, e] = range }
       // 정답을 그대로 실어 나르는 꼬리: qs[0] · qs! · qs.slice(0, 5) · quiz.questions · qs ?? []
-      for (;;) {
+      for (; !t.paths;) {
         const rest = code.slice(e, e + 40)
         const step = /^\s*(?:!(?!=)|\[\s*\d+\s*\])/.exec(rest)
         if (step) { e += step[0].length; continue }
@@ -493,9 +494,9 @@ function leaks(f, a, b, tainted = [], schema = null) {
         if (rel && schema.rels.has(rel[1])) { e += rel[0].length; continue }
         break
       }
-      const tail = /^\s*(?:(?:\?\?|\|\|)\s*(?:\[\s*\]|null|\{\s*\})|(?:as|satisfies)\s+[\w$.<>[\]| ]+?(?=\s*[,}\])]|$))/.exec(code.slice(e, e + 80))
+      const tail = /^\s*(?:(?:\?\?|\|\|)\s*(?:\[\s*\]|null|\{\s*\})|(?:as|satisfies)\s+[\w$.<>[\]| ]+?(?=\s*[,}\])]|$))/.exec(code.slice(e, t.paths ? Math.min(b, e + 80) : e + 80))
       if (tail) e += tail[0].length
-      if (carried(s, e)) out.push({ index: s, what: t.name, tainted: true, raw: !t.names, names: t.names, revealed: t.revealed })
+      if (carried(s, e)) out.push({ index: s, what: t.name, tainted: true, raw: !t.names, names: t.names, revealed: t.revealed, paths: t.paths })
     }
   }
   if (schema?.models.size) {
@@ -687,6 +688,252 @@ function taintedVars(f, ctx, allowed = () => false, whole = () => false) {
     }
   }
   return out
+}
+
+// ── 클라이언트 컴포넌트로 넘기는 문항 ──
+// 다른 파일의 함수가 돌려준 값(getQuiz())과 객체의 속성(quiz.questions)을 따라가, 문항이 정답째 prop 에 실리는지 봅니다.
+//   name·lo·hi  이름과 그 이름이 통하는 범위
+//   call        부른 결과에 문항이 든 함수인가
+//   paths       문항까지 가는 속성 이름. quiz.title 처럼 여기 없는 속성을 꺼내면 문항이 아님
+const KEEPS_ITEMS = /^\s*[?!]?\.(?:slice|sort|toSorted|reverse|toReversed|concat|flat|at|find|findLast|filter)\s*\(/
+const SHUFFLED = /(?<![\w$.])(?:(?:_|lodash)\.)?(?:(?:seeded|random|stable|get|to|fisherYates)*shuffled?(?:Array|List|Items?|Questions?|Quiz|Seeded|InPlace|(?:With(?!out)|By)\w*(?:Seed|Id|Key|Rng))?|randomi[sz]e(?:Array|List|Items?|Questions?|Order)?|Array\.from)\s*\(\s*$/i // 순서만 바꾸거나 복사하는 함수. 다른 함수는 정답을 뺐을 수 있어 따라가지 않음
+const ITEM_CALLBACK = /^\s*[?!]?\.(?:map|flatMap|forEach|filter|find|some|every)\s*\(\s*(?:async\s*)?\(?\s*([\w$]+)/
+const ARROW = /^(?:(?:React\.)?cache\(\s*|unstable_cache\(\s*)?(?:async\s*)?(?:\((?:[^()]|\([^()]*\))*\)|[\w$]+)\s*(?::[^=;]*)?=>\s*/
+
+// e 뒤에 이어 붙은 것 가운데 문항을 그대로 두는 것(! · [0] · .slice(0, 3) · .questions · ?? [])을 지난 위치
+function keepsOn(code, e, paths, item = false) {
+  for (;;) {
+    const rest = code.slice(e, e + 80)
+    const bang = /^\s*!(?!=)/.exec(rest), open = /^\s*(?:\?\.\s*)?\[(?!\s*['"`])/.exec(rest) ?? KEEPS_ITEMS.exec(rest), field = /^\s*[?!]?\.\s*([\w$]+)(?!\s*\(|[\w$])/.exec(rest)
+    const other = /^\s*(?:\?\?|\|\|)\s*(?:await\s+)?(?:[\w$.]+|(?=[[{(]))/.exec(rest) // ?? [] · ?? notFound()
+    if (item && /^\s*(?:\?\.\s*)?\[\s*(?:lang|locale|lng|field)\s*\]/.test(rest)) return e // 문항 하나에서 고른 글: q[lang]
+    if (bang) e += bang[0].length
+    else if (open) { item = true; const c = closeOf(code, e + open[0].length - 1); if (c < 0) return e; e = c + 1 }
+    else if (field && paths?.has(field[1])) e += field[0].length
+    else if (other) { e += other[0].length; const c = PAIRS[code[e]] ? closeOf(code, e) : -1; if (c > 0) e = c + 1 }
+    else return e
+  }
+}
+
+// s 에 있는 이름에서 시작해 문항을 그대로 실어 나르는 데까지의 범위: (await getQuiz()).questions · shuffle(quiz.questions) · [...qs].sort(f)
+function reach(code, s, t) {
+  let e = s + t.name.length
+  if (t.call) {
+    const call = /^\s*(?:<[^()]*>)?\s*\(/.exec(code.slice(e, e + 80))
+    e = call ? closeOf(code, e + call[0].length - 1) + 1 : 0
+    if (e <= 0) return null
+  }
+  for (;;) {
+    e = keepsOn(code, e, t.paths, t.item)
+    const head = code.slice(Math.max(0, s - 80), s)
+    const before = /(?<![\w$.])await\s+$/.exec(head) ?? /(?<![\w$.])[\w$.?!]+\s*(?:&&|\|\||\?\?)\s*$/.exec(head) // await … · quiz && quiz.questions
+    if (before) { s -= before[0].length; continue }
+    const mixed = SHUFFLED.exec(head), wrap = mixed ?? /\[\s*\.\.\.\s*$/.exec(head) ?? /(?<![\w$\])>]\s*)\(\s*$/.exec(head)
+    if (!wrap) return [s, e]
+    const from = s - wrap[0].length, close = closeOf(code, from + wrap[0].search(/[([]/))
+    // 묶은 것 안에 다른 것이 더 있으면 멈춤. 섞는 함수는 시드 같은 인자를 더 받음
+    const more = close < e ? 'x' : code.slice(e, close).trim()
+    if (more && !(mixed && more[0] === ',' && !/^Array/.test(wrap[0])) && !/^(?:as|satisfies)\s+[\w$.<>[\]| ]+$/.test(more)) return [s, e]
+    s = from; e = close + 1
+  }
+}
+
+// 문항 데이터에 적힌 정답인가. 채점 결과({ isCorrect, message })나 가린 값(correctAnswerId: undefined)과 구별함
+const MASKED = /^['"]?\s*:\s*(?:undefined|null|void 0|-1|''|"")\s*(?=[,}]|$)/
+const COVERED = /^\s*:\s*(?:undefined|null|void 0|-?\d+|true|false|\[\s*\]|(['"`])[^'"`]*\1)\s*$/ // 펼친 뒤 정답 자리에 적은 고정된 값
+function inQuestion(f, x) {
+  const open = enclosing(f.code, x.index), end = closeOf(f.code, open), after = f.text.slice(x.index + x.what.length, end)
+  if (f.code[open] !== '{' || end < 0 || MASKED.test(after)) return false
+  if (/^is_?correct$/i.test(x.what)) { if (!/^['"]?\s*:\s*(?:true|false|[\w$.?]+\.is_?correct)\b/i.test(after)) return false } // 견주어 낸 맞음 여부
+  const keys = [...allMatches(/([\w$]+)\s*(?=[:,}])/g, f.code.slice(open, end + 1)), ...allMatches(/['"]([\w$]+)['"]\s*:/g, f.text.slice(open, end))].map((m) => m[1])
+  if (!keys.some((k) => /^(?:choices|options|prompt|question|stem|text|label|content|problem)$/.test(k))) return false
+  return x.raw || /^['"]?\s*:\s*(?:true|false)\b/.test(after) || !keys.some((k) => /^(?:score|message|feedback|(?:submitted|selected|picked|given|student|user|attempt)\w*)$/.test(k))
+}
+
+// [a,b) 의 식이 문항을 정답째 내보내는 자리들
+function questionLeaks(f, a, b, vars, schema) {
+  const { code } = f
+  // 이 이름이 문항의 정답 필드인가. 문항을 만든 자리에서 알아낸 이름(=answer)이 있으면 그것만 봄
+  const isAnswer = (x, key) => (x.paths && [...x.paths].some((p) => p[0] === '=') ? x.paths.has(`=${key}`) : new RegExp(`^(?:${f.answerNames}|answer|correct|solution)$`).test(key))
+  // 정답 필드를 지우는 코드가 같은 함수에 있으면 판단하지 않음: delete q.answer · c.isCorrect = undefined.
+  // 어느 사본에서 지웠는지까지는 알 수 없고, 잘못 잡으면 작업이 막힘
+  const fn = functions(f).filter((x) => x.open < a && x.end >= b).sort((x, y) => x.open - y.open)[0], body = fn ? f.text.slice(fn.open, fn.end) : ''
+  const wiped = allMatches(/(?<!\.)\bdelete\b[^;\n]*|\bReflect\.deleteProperty\s*\([^)]*\)|(?<![\w$.])([\w$]+)[\w$.[\]!?]*(?:\.[\w$]+|\[\s*['"][\w$]+['"]\s*\])\s*=\s*(?:undefined|null)\b/g, body)
+    .filter((m) => !m[1] || !new RegExp(`\\b(?:const|let|var)\\s+${esc(m[1])}\\b[^=;\\n]*=\\s*\\{(?!\\s*\\.\\.\\.)`).test(body)) // 따로 만든 객체의 필드
+    .flatMap((m) => allMatches(/\.\s*([\w$]+)|['"]([\w$]+)['"]/g, m[0]).map((x) => x[1] ?? x[2]))
+  return leaks(f, a, b, vars, schema).filter((x) => {
+    if (!x.tainted && !inQuestion(f, x)) return false
+    if (x.tainted && wiped.some((key) => isAnswer(x, key))) return false
+    // 펼친 뒤에 문항이나 정답을 바꿔 적음: { ...quiz, questions: 골라 담은 것 } · { ...q, correctAnswerId: undefined }
+    if (x.tainted && /\.\.\.\s*$/.test(code.slice(Math.max(a, x.index - 8), x.index))) {
+      const open = enclosing(code, x.index, a), end = closeOf(code, open)
+      if (code[open] === '{' && splitAt(code, x.index, end, ',').slice(1).some(([p, q]) => {
+        const key = /^\s*([\w$]+)\s*(?=:|$)/.exec(code.slice(p, q))
+        return key && (x.paths?.has(key[1]) || (isAnswer(x, key[1]) && COVERED.test(f.text.slice(p + key[0].length, q))))
+      })) return false
+    }
+    // 감싼 괄호 뒤에서 다른 것으로 바꿈: (quiz.questions ?? []).map(…) · [quiz].map(…) · qs.map(…).length
+    for (let k = enclosing(code, x.index, a); k >= 0; k = enclosing(code, k, a)) {
+      const close = code[k] === '{' ? -1 : closeOf(code, k)
+      if (close > 0 && /^\s*\??\./.test(code.slice(keepsOn(code, close + 1, x.paths), b))) return false
+    }
+    return true
+  })
+}
+
+// [a,b) 의 식에 문항이 정답째 실리면 그 문항까지 가는 속성 이름들, 아니면 null
+function questionPaths(f, a, b, vars, schema) {
+  const found = questionLeaks(f, a, b, vars, schema)
+  if (!found.length) return null
+  const paths = new Set()
+  const nameBefore = (i) => /([\w$]+)['"]?\s*:\s*(?:await\s+)?$/.exec(f.text.slice(Math.max(a, i - 80), i))?.[1]
+  for (const x of found) {
+    for (const p of x.paths ?? (x.tainted ? schema.rels : [])) paths.add(p)
+    if (!x.tainted) paths.add(`=${x.what}`) // 정답 필드의 이름
+    else paths.add(nameBefore(x.index) ?? x.what) // { quiz: getQuiz() } · { quiz }
+    for (let k = enclosing(f.code, x.index, a); k >= 0; k = enclosing(f.code, k, a)) { const p = nameBefore(k); if (p) paths.add(p) }
+  }
+  return paths
+}
+
+// JSON 문항 데이터에서 정답까지 가는 속성 이름
+function jsonPaths(v, out = new Set()) {
+  if (Array.isArray(v)) v.forEach((x) => jsonPaths(x, out))
+  else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (x && typeof x === 'object' && jsonHasAnswer(JSON.stringify(x))) { out.add(k); jsonPaths(x, out) }
+  return out
+}
+
+// import 해 온 이름 가운데 문항이 든 것
+function importedQuestions(f, imp, ctx) {
+  const first = /^\s*([\w$]+)\s*(?:,|\s+from\b)/.exec(imp.clause)?.[1]
+  if (imp.typeOnly || !imp.clause) return []
+  if (imp.spec.endsWith('.json')) {
+    const p = first && ctx.jsonPath(f.rel, imp.spec)
+    try {
+      const json = p && statSync(p).size < 2e6 ? readFileSync(p, 'utf8') : ''
+      return json && jsonHasAnswer(json) ? [{ name: first, paths: jsonPaths(JSON.parse(json.replace(/^\uFEFF/, ''))) }] : []
+    } catch { return [] } // 읽을 수 없는 파일
+  }
+  if (!imp.target || imp.target.rel.endsWith('.prisma')) return []
+  const all = /^\s*\*\s+from\b/.test(imp.clause), space = /^\s*\*\s+as\s+([\w$]+)/.exec(imp.clause)?.[1]
+  return (ctx.questions.get(imp.target)?.vars ?? []).filter((t) => t.top).flatMap((t) => {
+    const names = allMatches(new RegExp(`[{,]\\s*${esc(t.name)}(?:\\s+as\\s+([\\w$]+))?\\s*(?=[,}])`, 'g'), imp.clause).map((m) => m[1] ?? t.name)
+    if (all && t.name !== 'default') names.push(t.name)
+    if (first && t.name === 'default') names.push(first)
+    if (space) names.push(`${space}.${t.name}`)
+    return names.map((name) => ({ name, call: t.call, paths: t.paths }))
+  })
+}
+
+// 파일마다 문항을 정답째 담고 있는 이름들. 새로 알아낸 것이 있으면 그 파일을 import 하는 파일을 다시 봄
+function questionVars(f, ctx) {
+  if (!ctx.questions) {
+    ctx.questions = new Map()
+    const queue = [...ctx.importers.keys()].filter((x) => !x.rel.endsWith('.prisma')), waiting = new Set(queue)
+    for (let i = 0; i < queue.length; i++) {
+      const file = queue[i], state = ctx.questions.get(file) ?? { vars: [], known: new Set(), turns: 0 }, size = state.vars.length
+      waiting.delete(file)
+      ctx.questions.set(file, state)
+      findQuestions(file, ctx, state)
+      if (state.vars.length > size && ++state.turns < 8) for (const x of ctx.importers.get(file)) if (!waiting.has(x)) { waiting.add(x); queue.push(x) }
+    }
+  }
+  return ctx.questions.get(f)?.vars ?? []
+}
+function findQuestions(f, ctx, { vars: out, known }) {
+  const { code } = f, { schema } = ctx
+  const fns = functions(f)
+  const inner = (i) => fns.filter((x) => x.open < i && x.end > i).sort((x, y) => y.open - x.open)[0]
+  const add = (name, at, paths, call = false) => { // at 이 없으면 파일 전체에서 통하는 이름
+    const fn = at === undefined ? undefined : inner(at), [lo, hi] = fn ? [fn.open, fn.end] : [0, code.length]
+    addRange({ name, lo, hi, paths, call, top: !fn })
+  }
+  const addRange = (t) => {
+    const key = [t.name, t.lo, t.hi, t.call, ...[...t.paths].sort()].join('|')
+    if (!known.has(key)) { known.add(key); out.push(t) }
+  }
+  for (const imp of f.imports) for (const t of importedQuestions(f, imp, ctx)) add(t.name, undefined, t.paths, t.call)
+  const carries = (a, b) => questionPaths(f, a, b, out, schema), declared = declarations(code)
+  // [a,b) 에서 목록의 원소를 받는 이름: quiz.questions.map((q) => …) · for (const q of quiz.questions)
+  const elements = (t, a, b) => allMatches(new RegExp(`(?<![\\w$]|(?<!\\.\\.)\\.)${esc(t.name)}(?![\\w$])`, 'g'), code.slice(a, b)).flatMap((m) => {
+    const at = a + m.index, range = at >= t.lo && at <= t.hi && reach(code, at, t)
+    if (!range) return []
+    const each = { paths: t.paths, call: false, top: false, item: true }
+    const item = ITEM_CALLBACK.exec(code.slice(range[1], range[1] + 120)), loop = /\bfor\s*\(\s*(?:const|let)\s+([\w$]+)\s+of\s+$/.exec(code.slice(Math.max(0, range[0] - 80), range[0]))
+    const open = item ? range[1] + item[0].indexOf('(') : -1
+    return [...(item ? [{ ...each, name: item[1], lo: open, hi: closeOf(code, open) }] : []), ...(loop ? [{ ...each, name: loop[1], lo: range[1], hi: inner(range[1])?.end ?? code.length }] : [])]
+  })
+  // let 으로 선언한 이름과, 거기에 대입하는 식의 위치
+  const lets = allMatches(/\b(?:let|var)\s+(?:([\w$]+)|\{([^{}]*)\})/g, code).flatMap((m) => {
+    const fn = inner(m.index), lo = fn?.open ?? 0, body = code.slice(lo, fn?.end ?? code.length)
+    return (m[1] ? [m[1]] : allMatches(/(?:^|,)\s*(?:[\w$]+\s*:\s*)?([\w$]+)/g, m[2]).map((x) => x[1])).map((name) => ({
+      name, index: m.index,
+      sets: allMatches(new RegExp(`(?<![\\w$.]|(?:let|var|const)\\s+)${esc(name)}\\s*=(?![=>])\\s*(?:await\\s+)?(?=[^\\s{])`, 'g'), body).slice(0, 40).map((x) => ({ at: lo + x.index, start: lo + x.index + x[0].length })),
+    }))
+  })
+  // 대입이 실행되는 때: 'always' 늘 · 'if' · 'else' · '' 그 밖의 조건
+  const when = (v, at) => {
+    const level = enclosing(code, v.index), block = enclosing(code, at)
+    if (block !== level && (code[block] !== '{' || enclosing(code, block) !== level)) return ''
+    const from = block === level ? at : block, near = code.slice(Math.max(0, from - 400), from), head = near.trimEnd()
+    if (/\belse$/.test(head)) return 'else'
+    if (head.endsWith(')')) {
+      const open = openOf(code, from - 1 - (near.length - head.length)), word = /\b(if|for|while)\s*$/.exec(code.slice(Math.max(0, open - 20), Math.max(0, open)))?.[1]
+      if (word) return word === 'if' ? 'if' : ''
+    }
+    return (block === level ? !/(?:&&|\|\||\?)$/.test(head) : /\btry$/.test(head)) ? 'always' : ''
+  }
+  // 골라 담은 값을 다시 대입한 이름(list = list.map(…))은 문항으로 보지 않음. 조건이 붙으면 두 갈래에서 모두 바꿀 때만
+  const cleaned = (d, paths) => lets.some((v) => {
+    if (v.name !== d.name || v.index !== d.index) return false
+    const self = { name: v.name, lo: 0, hi: code.length, paths }
+    const clean = v.sets.filter(({ start }) => { const end = exprEnd(code, start); return !BENIGN.test(f.text.slice(start, end)) && !questionPaths(f, start, end, [...out, self, ...elements(self, start, end)], schema) }).map(({ at }) => when(v, at))
+    return clean.includes('always') || (clean.includes('if') && clean.includes('else'))
+  })
+  // 아래에 선언한 함수를 위에서 부르기도 하므로 새로 알아낸 것이 없을 때까지 되풀이함
+  for (let size = -1, turn = 0; size !== out.length && turn < 5; turn++) {
+    size = out.length
+    for (const d of declared) {
+      const arrow = ARROW.exec(code.slice(d.start, d.start + 400))
+      if (/^(?:async\s+)?function\b/.test(code.slice(d.start, d.start + 20)) || (arrow && code[d.start + arrow[0].length] === '{')) continue
+      const start = d.start + (arrow?.[0].length ?? 0), paths = carries(start, exprEnd(code, start))
+      if (paths && !cleaned(d, paths)) add(d.name, d.index, paths, !!arrow)
+    }
+    // 나중에 대입한 값: let quiz; quiz = await getQuiz()
+    for (const v of lets) {
+      const all = v.sets.map(({ start }) => carries(start, exprEnd(code, start))).filter(Boolean), paths = new Set(all.flatMap((x) => [...x]))
+      if (all.length && !cleaned(v, paths)) add(v.name, v.index, paths)
+    }
+    for (const m of allMatches(/\b(?:const|let|var)\s*\{([^{}]*)\}\s*(?::[^=;]*)?=\s*(?:await\s+)?/g, code)) {
+      const start = m.index + m[0].length, paths = carries(start, exprEnd(code, start))
+      for (const x of paths ? allMatches(/(?:^|,)\s*([\w$]+)(?:\s*:\s*([\w$]+))?/g, m[1]) : []) if (paths.has(x[1]) && !cleaned({ name: x[2] ?? x[1], index: m.index }, paths)) add(x[2] ?? x[1], m.index, paths)
+    }
+    // 하나씩 모음: for (const q of quiz.questions) list.push(q)
+    for (const m of allMatches(/(?<![\w$.])([\w$]+)\.(?:push|unshift)\s*\(/g, code)) {
+      const start = m.index + m[0].length, end = closeOf(code, start - 1), paths = end > start ? carries(start, end) : null
+      const d = paths && declared.filter((x) => x.name === m[1] && x.index < m.index).pop()
+      if (d && !cleaned(d, paths)) add(m[1], d.index, paths)
+    }
+    for (const m of allMatches(/\b(?:const|let|var)\s*\[([^[\]]*)\]\s*=\s*await\s+Promise\.all\s*\(\s*\[/g, code)) {
+      const start = m.index + m[0].length, names = m[1].split(',').map((x) => x.trim())
+      splitAt(code, start, closeOf(code, start - 1), ',').forEach(([a, b], i) => {
+        const paths = /^[\w$]+$/.test(names[i] ?? '') ? carries(a, b) : null
+        if (paths) add(names[i], m.index, paths)
+      })
+    }
+    for (const fn of fns) {
+      if (!fn.name || /^[A-Z]/.test(fn.name) || inner(fn.index)) continue
+      for (const m of allMatches(/\breturn\b[ \t]*/g, code.slice(fn.open, fn.end))) {
+        const start = fn.open + m.index + m[0].length, paths = inner(start) === fn ? carries(start, exprEnd(code, start)) : null
+        if (paths) add(fn.name, undefined, paths, true)
+      }
+    }
+    for (const m of allMatches(/\bexport\s+default\s+(?:async\s+)?(?:function\s+)?([\w$]*)/g, code)) {
+      const start = m.index + m[0].length, same = out.find((t) => t.top && t.name === m[1]), paths = m[1] ? same?.paths : carries(start, exprEnd(code, start))
+      if (paths) add('default', undefined, paths, !!same?.call)
+    }
+    for (const t of [...out]) for (const x of elements(t, 0, code.length)) addRange(x)
+  }
 }
 
 // ── 형성평가에서 제출한 뒤의 정답 공개 ──
@@ -1385,14 +1632,27 @@ function checkAnswerExposure(f, ctx, hit) {
   for (const [a, b] of payloads) report(leaks(f, a, b, tainted, ctx.schema), '응답')
   // 서버 컴포넌트가 클라이언트 컴포넌트로 넘기는 prop (서버 컴포넌트끼리는 직렬화되지 않으므로 제외)
   if (f.jsx) {
+    // 모음 파일(components/index.ts)을 거쳐 가져온 컴포넌트가 실제로 적힌 파일
+    const source = (file, name, depth = 0) => {
+      const named = (x) => new RegExp(`(?<![\\w$])${esc(name)}(?![\\w$])`).test(x.clause)
+      const all = (x) => /^\s*\*\s+from\b/.test(x.clause) && new RegExp(`\\bexport\\s+(?:async\\s+)?(?:function|const|class)\\s+${esc(name)}(?![\\w$])`).test(x.target.code)
+      const via = depth < 4 && !ctx.client.has(file) && file.imports.find((x) => x.target && !x.typeOnly && file.text.startsWith('export', x.index) && (named(x) || all(x)))
+      return via ? source(via.target, name, depth + 1) : file
+    }
     for (const t of tags(f, '[A-Z][\\w.]*')) {
       const name = /^<([\w$]+)/.exec(t.src)[1]
       const imp = f.imports.find((x) => new RegExp(`(?<![\\w$])${esc(name)}(?![\\w$])`).test(x.clause))
-      if (imp?.target && !ctx.client.has(imp.target)) continue
+      if (imp?.target && !ctx.client.has(source(imp.target, name))) continue
+      // 클라이언트 컴포넌트로 확인된 것만 문항을 따라가 봄. 같은 파일에 적었거나 어디 있는지 모르는 컴포넌트는 제외
+      const late = new RegExp(`\\bconst\\s+${esc(name)}\\s*=\\s*(?:dynamic|lazy|React\\.lazy)\\b[^;]*?\\bimport\\(\\s*(['"])([^'"]+)\\1`).exec(f.text)?.[2]
+      const target = imp?.target ?? f.imports.find((x) => late && x.spec === late)?.target, sends = !!target && ctx.client.has(source(target, name))
       if (allMatches(new RegExp(`\\s(${ANSWER})\\s*=`, 'g'), t.src).some((x) => !picked(x[1]))) { hit('answer-exposure', f, t.index, '정답 데이터를 컴포넌트 prop으로 전달'); continue }
       for (const m of allMatches(/=\s*\{|\{\s*\.\.\./g, code.slice(t.index, t.end))) {
         const open = t.index + m.index + m[0].indexOf('{'), close = closeOf(code, open)
         if (close > 0 && leaks(f, open + 1, close, tainted, ctx.schema).some((x) => !x.revealed)) { hit('answer-exposure', f, t.index, '정답 데이터를 컴포넌트 prop으로 전달'); break }
+        if (close < 0 || !sends) continue
+        const whole = questionLeaks(f, open + 1, close, questionVars(f, ctx), ctx.schema).find((x) => x.paths)
+        if (whole) { hit('answer-exposure', f, t.index, `정답이 든 ${whole.what} 의 문항을 컴포넌트 prop으로 전달`); break }
       }
     }
   }
