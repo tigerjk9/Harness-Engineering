@@ -55,7 +55,7 @@
 
 - 학생이 **답을 낸 문항만** 담았는지
 - 유형을 확인한 퀴즈와 정답을 꺼낸 퀴즈가 같은지
-- `choices`·`options`를 통째로 보낼 때 보기마다 정답 여부가 들었는지. Prisma 스키마나 같은 파일에서 드러날 때만 잡으므로 `choices.map((c) => ({ id: c.id, text: c.text }))`로 골라 담으세요
+- `choices`·`options`를 통째로 보낼 때 보기마다 정답 여부가 들었는지. Prisma 스키마에 `isCorrect`로 있거나 같은 파일에서 `chosen.isCorrect`처럼 읽을 때만 잡으므로 `choices.map((c) => ({ id: c.id, text: c.text }))`로 골라 담으세요
 - 이름이 단수인 필드(`set.extra`)에 문항이 통째로 들어 있는지
 - 채점처럼 보이는 비교나 호출이 정말 채점인지 (`scoreAttempt(quiz, seed)`)
 
@@ -65,6 +65,7 @@
 
 - Supabase·Drizzle 등 Prisma가 아닌 조회에서 통째로 가져온 결과
 - `Promise.all`·`$transaction`으로 받은 결과, 선언과 대입이 떨어진 변수(`let q; q = …`)
+- `results[q.id] = …`나 `reduce`로 모은 목록, Prisma로 조회한 문항을 하나씩 `push`한 목록
 - 다른 함수를 거쳐 나가는 정답(`json(shuffle(qs))`, `json(toDTO(q))`)
 - 보기(`choices`·`options`) 없이 혼자 쓰인 `answer`처럼 뜻이 넓은 이름의 필드. 보기와 나란히 적힌 데이터에서는 `keyChoiceId`처럼 정답을 뜻하는 말(answer·correct·key·solution·right)이 이름에 들어 있고 값이 보기 중 하나를 가리키면 정답으로 봅니다. `studentAnswer`처럼 학생이 낸 답은 제외하고, 정답을 뜻하는 말이 전혀 없는 이름은 `target`·`expected` 등 일부만 잡습니다. `answerIndex`는 값이 적혀 있거나 문항에서 꺼낼 때(`q.answerIndex`) 잡습니다
 
