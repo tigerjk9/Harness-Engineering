@@ -13,12 +13,12 @@
     timeLimit: null
     → 재시도 버튼 UI 필수
     → 즉각 피드백 필수
-    → 정답 즉시 공개 가능
+    → 제출한 뒤 정답과 설명 공개 (풀기 전에는 내려보내지 않음)
 
   총괄평가 (SUMMATIVE) — 측정이 목적:
     maxAttempts: 1
-    showAnswerAfter: "NEVER" 또는 "ON_SUBMIT"
-    → API 응답에 isCorrect, correctAnswerId 절대 불포함
+    showAnswerAfter: "NEVER"
+    → 제출한 뒤에도 API 응답에 isCorrect, correctAnswerId 절대 불포함
     → 채점은 서버에서만 수행
     → 응시 중 정답 힌트 없음
 ```
