@@ -11,7 +11,7 @@ Teachers who have never written code can build a classroom app by typing `/start
 
 | Template | What students do | What the teacher sees |
 |---|---|---|
-| Formative quiz | Answer multiple-choice questions one at a time; a wrong answer shows a hint and a retry button | How many students got each question right on the first try |
+| Formative quiz | Answer multiple-choice questions one at a time, shuffled for each student; a wrong answer shows a hint and a retry button | How many students got each question right on the first try |
 | Exit ticket | Write one line about today's lesson and pick one of three understanding levels | Lines grouped by level, "still hard for me" first |
 | Opinion poll | Pick a position and optionally write a reason | A bar per option with the reasons underneath |
 

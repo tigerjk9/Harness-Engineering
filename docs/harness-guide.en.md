@@ -102,6 +102,7 @@ It asks for the activity, grade, subject, and today's topic. It then creates the
 | Opinion poll (`poll`) | Pick a position and optionally write a reason | A count per option with the reasons |
 
 - The lesson content lives in one file, `src/lesson/content.ts`.
+- The quiz questions are shuffled for each student. Set `shuffleQuestions` to `false` in that file to keep the written order.
 - One folder holds one app. When you switch activities, the old content is kept in `.lesson-backup/`.
 - Graded tests (summative assessment) are not covered by the templates. Build those with `/edu-harness`.
 - To set up a development project rather than a classroom app, use `/quickstart`.

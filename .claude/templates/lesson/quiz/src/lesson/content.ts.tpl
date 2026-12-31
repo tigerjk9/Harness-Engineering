@@ -12,6 +12,8 @@ export const lesson = {
 export const quiz: Quiz = {
   // FORMATIVE: 배우려고 푸는 퀴즈. 몇 번이든 다시 풀고, 풀고 나면 설명을 보여 줍니다.
   type: "FORMATIVE",
+  // true: 학생마다 문제 순서가 다릅니다. 적힌 순서대로 풀게 하려면 false 로 바꾸세요.
+  shuffleQuestions: true,
   questions: [
     {
       id: "q1",

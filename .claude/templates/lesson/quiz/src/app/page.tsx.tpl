@@ -4,7 +4,7 @@ import { lesson } from "@/lesson/content";
 import { getPublicQuestions, getQuiz } from "@/lesson/quiz";
 
 export default function Home() {
-  const questions = getPublicQuestions(getQuiz());
+  const quiz = getQuiz();
   return (
     <>
       <header className="hero">
@@ -16,7 +16,7 @@ export default function Home() {
         <Sprout stage={2} size={132} />
       </header>
       <main className="stage">
-        <QuizPlayer questions={questions} />
+        <QuizPlayer questions={getPublicQuestions(quiz)} shuffle={quiz.shuffleQuestions !== false} />
       </main>
     </>
   );

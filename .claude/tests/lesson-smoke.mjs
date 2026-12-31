@@ -69,6 +69,8 @@ async function quiz() {
     for (const secret of secrets) assert.ok(!text.includes(secret), `${name} 에 힌트나 설명이 있다`)
   }
   assert.ok(html.includes('물의 세 가지 모습'))
+  const shuffled = !/shuffleQuestions: false/.test(content)
+  assert.match(rsc, new RegExp(`"shuffle":${shuffled}`), '내용 파일의 순서 설정이 학생 화면에 전해져야 한다')
 
   const send = (sid, questionId, choiceId) => post('/api/quiz/check', { sid, nickname: `${sid}번`, questionId, choiceId })
   assert.equal((await send('s1', 'nope', 'a')).status, 404)
