@@ -93,7 +93,7 @@ Builds a classroom app from a ready-made template. No coding needed.
 /start
 ```
 
-It asks for the activity, grade, subject, and today's topic. It then creates the app, fills in the lesson content, and shows it to you. After you confirm the content and the checks pass, it opens the app in the browser on your computer.
+It asks for the activity, grade, subject, and today's topic. It then creates the app, fills in the lesson content, and shows it to you. After you confirm the content and the checks pass, it starts the app and gives you the teacher code and an address that opens on your computer.
 
 | Template | What students do | What the teacher sees |
 |---|---|---|
@@ -127,7 +127,9 @@ It runs `verify.sh --full` first and does not share the app while there are prob
 - The Wi-Fi option serves a built app with `npm run class`. Do not open `npm run dev` to other devices: it also serves addresses that expose the lesson content file, including the answers.
 - The Wi-Fi option does not work if the school network blocks connections between devices. Try it with one phone before class.
 - There is no login, so anyone with the address can send responses. Treat the results as a reference, and clear them after class with "응답 모두 지우기" on the teacher screen.
-- The internet option and access from a second device, such as a student's phone, have not been tested yet.
+- The internet option and access from a second device, such as a student's phone, have not been tested yet. The full `/handout` conversation with Claude has not been run end to end either.
+
+More detail is in the [Korean README](../README.md#학생에게-나눠-주기).
 
 ### /edu-harness skill (Main Workflow)
 
