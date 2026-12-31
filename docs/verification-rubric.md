@@ -69,6 +69,8 @@
 - 다른 함수를 거쳐 나가는 정답(`json(shuffle(qs))`, `json(toDTO(q))`)
 - 보기(`choices`·`options`) 없이 혼자 쓰인 `answer`처럼 뜻이 넓은 이름의 필드. 보기와 나란히 적힌 데이터에서는 `keyChoiceId`처럼 정답을 뜻하는 말(answer·correct·key·solution·right)이 이름에 들어 있고 값이 보기 중 하나를 가리키면 정답으로 봅니다. `studentAnswer`처럼 학생이 낸 답은 제외하고, 정답을 뜻하는 말이 전혀 없는 이름은 `target`·`expected` 등 일부만 잡습니다. `answerIndex`는 값이 적혀 있거나 문항에서 꺼낼 때(`q.answerIndex`) 잡습니다
 
+다른 파일의 함수나 객체에서 가져온 문항은 예외입니다. `Promise.all`로 받거나, 나중에 대입하거나, `push`로 모으거나, `shuffle`처럼 순서만 섞는 함수를 거쳐도 따라가 봅니다. 클라이언트 컴포넌트의 prop, API 응답, 서버 액션의 반환값에 모두 적용됩니다. 그래도 알아보지 못하는 모양은 `docs/PRD.md`의 "알려진 한계"에 있습니다.
+
 통과했다고 정답 노출이 없다는 뜻은 아니므로 독립 검토(evaluator)가 실제 응답을 확인합니다.
 
 **예외**: 의도한 코드가 걸리면 그 줄이나 바로 윗줄에 `// harness-ignore 규칙ID: 이유`를 적습니다. 이유가 없으면 적용되지 않고, 적용된 예외는 실행할 때마다 출력됩니다.
