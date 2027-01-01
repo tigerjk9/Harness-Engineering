@@ -126,9 +126,11 @@ It runs `verify.sh --full` first and does not share the app while there are prob
 | Where responses are stored | The `.data/` folder on the teacher's computer | The store the teacher connected |
 
 - The Wi-Fi option serves a built app with `npm run class`. Do not open `npm run dev` to other devices: it also serves addresses that expose the lesson content file, including the answers.
+- The Wi-Fi option needs Claude running on the teacher's own computer. A cloud session opened from the web or a phone cannot serve the classroom.
+- An app that Claude keeps running stops by itself after two hours at most. If class is later than that, say "학생에게 다시 나눠 줘" just before class.
 - The Wi-Fi option does not work if the school network blocks connections between devices. Try it with one phone before class.
 - There is no login, so anyone with the address can send responses. Treat the results as a reference, and clear them after class with "응답 모두 지우기" on the teacher screen.
-- The internet option and access from a second device, such as a student's phone, have not been tested yet. The full `/handout` conversation with Claude has not been run end to end either.
+- The internet option and access from a second device, such as a student's phone, have not been tested yet.
 
 More detail is in the [Korean README](../README.md#학생에게-나눠-주기).
 
