@@ -217,6 +217,12 @@ function add(args) {
   if (!installed) fail('❌ npm install 이 끝나지 않았습니다. 인터넷 연결을 확인하고 npm install 을 다시 실행하세요.')
 }
 
+/** 수업 내용이 틀을 넣을 때 들어온 예시 그대로인가. 틀이 나중에 바뀌어도 맞도록, 넣을 때 적어 둔 값과 견줍니다. */
+function contentIsExample(manifest) {
+  const content = read(path.join(ROOT, 'src/lesson/content.ts'))
+  return content !== null && hash(content) === manifest?.files?.['src/lesson/content.ts']
+}
+
 function status() {
   const manifest = readJson(MANIFEST)
   const pkg = readJson(path.join(ROOT, 'package.json'))
@@ -226,8 +232,11 @@ function status() {
     kindName: manifest?.kind ? KINDS[manifest.kind]?.name ?? null : null,
     teacherCode: Boolean(currentCode()),
     teacherCodeShort: codeIsShort(),
+    exampleContent: contentIsExample(manifest),
     installed: existsSync(path.join(ROOT, 'node_modules/next')),
     responses: existsSync(path.join(ROOT, '.data/responses.json')),
+    // Claude Code 가 웹이나 휴대폰에서 클라우드로 돌 때 true. 선생님 컴퓨터가 아니어서 교실 와이파이로 열 수 없습니다.
+    remote: process.env.CLAUDE_CODE_REMOTE === 'true',
   }, null, 2))
 }
 

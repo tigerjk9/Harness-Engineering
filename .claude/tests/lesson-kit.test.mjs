@@ -1,4 +1,5 @@
 // lesson-kit.mjs 자체 테스트: 수업 앱 틀을 넣고, 바꾸고, 선생님이 고친 파일을 지키는지 확인합니다.
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -23,7 +24,10 @@ function project({ next = true } = {}) {
   return root
 }
 function kit(root, ...args) {
-  const run = spawnSync(process.execPath, [KIT, ...args], { encoding: 'utf8', env: { ...process.env, LESSON_KIT_ROOT: root } })
+  return kitWith({}, root, ...args)
+}
+function kitWith(env, root, ...args) {
+  const run = spawnSync(process.execPath, [KIT, ...args], { encoding: 'utf8', env: { ...process.env, LESSON_KIT_ROOT: root, ...env } })
   return { code: run.status, out: run.stdout, err: run.stderr }
 }
 const read = (root, rel) => readFileSync(path.join(root, rel), 'utf8')
@@ -283,6 +287,33 @@ test('code: 선생님이 정한 암호가 8자보다 짧으면 알려 주되, �
   assert.deepEqual([code, out], [0, '1234\n'], '표준 출력에는 암호만 나온다')
   assert.match(err, /8자보다 짧아/)
   assert.equal(JSON.parse(kit(root, 'status').out).teacherCodeShort, true)
+  rmSync(root, { recursive: true, force: true })
+})
+
+test('status: 수업 내용이 예시 그대로인지 알려 준다', () => {
+  for (const kind of ['quiz', 'ticket', 'poll']) {
+    const root = project()
+    assert.equal(JSON.parse(kit(root, 'status').out).exampleContent, false, '틀을 넣기 전')
+    kit(root, 'add', kind, '--no-install')
+    assert.equal(JSON.parse(kit(root, 'status').out).exampleContent, true, kind)
+    const content = path.join(root, 'src/lesson/content.ts')
+    writeFileSync(content, read(root, 'src/lesson/content.ts').replace(/\r?\n/g, '\r\n'))
+    assert.equal(JSON.parse(kit(root, 'status').out).exampleContent, true, '줄바꿈만 다르면 예시 그대로다')
+    writeFileSync(content, read(root, 'src/lesson/content.ts').replace(/title: "[^"]+"/, 'title: "분수의 덧셈"'))
+    assert.equal(JSON.parse(kit(root, 'status').out).exampleContent, false, `${kind}: 고친 뒤`)
+    // 예시가 지금 틀과 다르던 때에 만든 앱도, 넣은 뒤 고치지 않았으면 예시 그대로다
+    const manifest = JSON.parse(read(root, '.claude/lesson-kit.json'))
+    manifest.files['src/lesson/content.ts'] = createHash('sha256').update(read(root, 'src/lesson/content.ts').replace(/\r\n/g, '\n')).digest('hex')
+    writeFileSync(path.join(root, '.claude/lesson-kit.json'), JSON.stringify(manifest))
+    assert.equal(JSON.parse(kit(root, 'status').out).exampleContent, true, `${kind}: 예전 틀`)
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('status: 클라우드에서 도는지 알려 준다', () => {
+  const root = project()
+  assert.equal(JSON.parse(kitWith({ CLAUDE_CODE_REMOTE: 'true' }, root, 'status').out).remote, true)
+  assert.equal(JSON.parse(kitWith({ CLAUDE_CODE_REMOTE: '' }, root, 'status').out).remote, false)
   rmSync(root, { recursive: true, force: true })
 })
 
